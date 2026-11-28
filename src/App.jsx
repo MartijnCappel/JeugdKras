@@ -512,6 +512,12 @@ export default function KrasApp() {
   const [tab, setTab] = useState("home");
   const [showDemoPanel, setShowDemoPanel] = useState(false);
   const [detailPlayerId, setDetailPlayerId] = useState(null);
+  // Terugnavigatie: waar kom je vandaan (home/team) en welke scrollpositie had dat scherm
+  const [returnTo, setReturnTo] = useState(null);
+  const [teamUi, setTeamUi] = useState({ view: "seizoen", picked: null });
+  const scrollEl = useRef(null);
+  const savedScroll = useRef({ tab: null, top: 0 });
+  const hadDetail = useRef(false);
   const [detailSchemaId, setDetailSchemaId] = useState(null);
   const [detailTrainingId, setDetailTrainingId] = useState(null);
   const [activeConvoId, setActiveConvoId] = useState(null);
@@ -1289,6 +1295,18 @@ export default function KrasApp() {
     return "Als dit e-mailadres bekend is, is er een e-mail verstuurd met een link om je wachtwoord te wijzigen.";
   }
 
+  const rememberScroll = () => { savedScroll.current = { tab, top: scrollEl.current ? scrollEl.current.scrollTop : 0 }; };
+  const anyDetail = !!(detailPlayerId || detailTrainingId || detailSchemaId || activeConvoId);
+  useEffect(() => {
+    const el = scrollEl.current;
+    if (anyDetail && !hadDetail.current) { if (el) el.scrollTop = 0; }
+    if (!anyDetail && hadDetail.current && savedScroll.current.tab === tab) {
+      const top = savedScroll.current.top;
+      requestAnimationFrame(() => { if (scrollEl.current) scrollEl.current.scrollTop = top; });
+    }
+    hadDetail.current = anyDetail;
+  }, [anyDetail, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function resetDetails() {
     setDetailPlayerId(null);
     setDetailSchemaId(null);
@@ -1513,7 +1531,7 @@ export default function KrasApp() {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: "touch" }}>
+        <div ref={scrollEl} className="flex-1 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: "touch" }}>
           <div className="w-full lg:max-w-6xl lg:mx-auto">
           {tab === "home" && (
             <HomeScreen
@@ -1523,6 +1541,8 @@ export default function KrasApp() {
               trainings={trainings}
               users={usersT}
               onOpenPlayer={(id) => {
+                rememberScroll();
+                setReturnTo("home");
                 setDetailPlayerId(id);
                 setTab("spelers");
               }}
@@ -1600,18 +1620,22 @@ export default function KrasApp() {
               canEditTvs={role === "trainer" || role === "specialist" || role === "coordinator"}
               onSetTvs={(id, w, k) => setPlayers((ps) => ps.map((p) => { if (p.id !== id) return p; const t = { ...(p.tvs || {}) }; if (w && k) { t.willen = w; t.kunnen = k; } else { delete t.willen; delete t.kunnen; } return { ...p, tvs: t }; }))}
               onSetPosition={(id, pos) => setPlayers((ps) => ps.map((p) => (p.id === id ? { ...p, positions: pos ? [pos] : [] } : p)))}
-              onOpen={(id) => { setDetailPlayerId(id); setTab("spelers"); markPlayerAlertsSeen(id); }}
+              ui={teamUi}
+              setUi={setTeamUi}
+              onOpen={(id) => { rememberScroll(); setReturnTo("team"); setDetailPlayerId(id); setTab("spelers"); markPlayerAlertsSeen(id); }}
             />
           )}
 
-          {tab === "spelers" && role !== "speler" && !detailPlayerId && (
+          {tab === "spelers" && role !== "speler" && (
+            <div className={detailPlayerId ? "hidden" : ""}>
             <SpelersScreen
               players={shownPlayers}
               teams={teams}
               currentUser={currentUser}
               alertLabelsByPlayer={alertLabelsByPlayer}
-              onOpen={(id) => { setDetailPlayerId(id); markPlayerAlertsSeen(id); }}
+              onOpen={(id) => { rememberScroll(); setDetailPlayerId(id); markPlayerAlertsSeen(id); }}
             />
+            </div>
           )}
           {tab === "spelers" && detailPlayerId && (
             <SpelerDetailScreen
@@ -1648,7 +1672,7 @@ export default function KrasApp() {
               trainings={trainings.filter((t) => t.playerIds.includes(detailPlayerId))}
               canEdit={role === "coordinator" || role === "trainer"}
               viewerRole={role}
-              onBack={() => setDetailPlayerId(null)}
+              onBack={() => { setDetailPlayerId(null); if (returnTo) { setTab(returnTo); setReturnTo(null); } }}
               onAddLog={(entry) => {
                 setLogbook((lb) => [{ ...entry, id: newId("l"), authorId: currentUser.id, playerId: detailPlayerId, author: `${currentUser.firstName} ${currentUser.lastName}` }, ...lb]);
                 flash(entry.staffOnly ? "Opgeslagen in Staf Logboek" : entry.type === "overig" && entry.title.startsWith("Talent Volg") ? "Opgeslagen in Spelers Logboek" : "Logboekregel toegevoegd");
@@ -1694,7 +1718,8 @@ export default function KrasApp() {
             />
           )}
 
-          {(tab === "trainingen") && role !== "speler" && !detailTrainingId && (
+          {(tab === "trainingen") && role !== "speler" && (
+            <div className={detailTrainingId ? "hidden" : ""}>
             <TrainingenScreen
               trainings={trainings}
               players={shownPlayers}
@@ -1704,7 +1729,7 @@ export default function KrasApp() {
               seenTrainingIds={seenTrainingIds}
               weekAnchor={weekAnchor}
               setWeekAnchor={setWeekAnchor}
-              onOpen={(id) => { setDetailTrainingId(id); markTrainingRead(id); markTrainingSeen(id); }}
+              onOpen={(id) => { rememberScroll(); setDetailTrainingId(id); markTrainingRead(id); markTrainingSeen(id); }}
               onCreate={(t) => {
                 const { recurrence, weeks, ...base } = t;
                 const count = recurrence === "wekelijks" ? Math.max(2, weeks || 2) : 1;
@@ -1718,6 +1743,7 @@ export default function KrasApp() {
                 flash(count > 1 ? `${count} wekelijkse trainingen aangemaakt` : "Training aangemaakt");
               }}
             />
+            </div>
           )}
           {tab === "trainingen" && detailTrainingId && (
             <TrainingDetailScreen
@@ -1770,7 +1796,8 @@ export default function KrasApp() {
             />
           )}
 
-          {tab === "schemas" && isSchemaStaff && !detailSchemaId && (
+          {tab === "schemas" && isSchemaStaff && (
+            <div className={detailSchemaId ? "hidden" : ""}>
             <SpecialistSchemasScreen
               schemas={visibleSchemas}
               allCount={schemas.length}
@@ -1782,12 +1809,13 @@ export default function KrasApp() {
               currentUserId={currentUser.id}
               players={shownPlayers}
               teams={teams}
-              onOpen={(id) => setDetailSchemaId(id)}
+              onOpen={(id) => { rememberScroll(); setDetailSchemaId(id); }}
               onCreate={(s) => {
                 setSchemas((ss) => [...ss, { ...s, id: newId("s"), specialistId: currentUser.id }]);
                 flash("Schema aangemaakt");
               }}
             />
+            </div>
           )}
           {tab === "schemas" && isSchemaStaff && detailSchemaId && schemas.find((s) => s.id === detailSchemaId) && (
             <SchemaDetailScreen
@@ -1919,14 +1947,15 @@ export default function KrasApp() {
             />
           )}
 
-          {tab === "berichten" && !activeConvoId && (
+          {tab === "berichten" && (
+            <div className={activeConvoId ? "hidden" : ""}>
             <BerichtenScreen
               currentUser={currentUser}
               users={usersT}
               players={shownPlayers}
               conversations={conversations}
               conversationHasUnread={conversationHasUnread}
-              onOpen={(id) => { setActiveConvoId(id); markConversationRead(id); }}
+              onOpen={(id) => { rememberScroll(); setActiveConvoId(id); markConversationRead(id); }}
               onStart={(userId) => {
                 const existing = conversations.find(
                   (c) => !c.isGroup && c.participantIds.includes(currentUser.id) && c.participantIds.includes(userId)
@@ -1941,6 +1970,7 @@ export default function KrasApp() {
                 }
               }}
             />
+            </div>
           )}
           {tab === "berichten" && activeConvoId && (
             <ChatScreen
@@ -1989,6 +2019,7 @@ export default function KrasApp() {
                 key={t.key}
                 onClick={() => {
                   setTab(t.key);
+                  setReturnTo(null);
                   setDetailPlayerId(null);
                   setDetailSchemaId(null);
                   setDetailTrainingId(null);
@@ -2722,14 +2753,19 @@ function teamSex(name) {
 const POS_ABBR = { linkerhoek: "LH", linkeropbouw: "LO", midopbouw: "MO", middenopbouw: "MO", rechteropbouw: "RO", rechterhoek: "RH", cirkel: "Ci", keeper: "Ke" };
 const posAbbr = (name) => POS_ABBR[(name || "").toLowerCase().replace(/\s+/g, "")] || name;
 
-function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isCoordinator, onOpen, onMove, onSetPosition, canSeeTvs = false, canEditTvs = false, onSetTvs }) {
+function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isCoordinator, onOpen, onMove, onSetPosition, canSeeTvs = false, canEditTvs = false, onSetTvs, ui, setUi }) {
   const derived = [...new Set(players.flatMap((p) => p.teams || []))].sort();
   const myTeams = isCoordinator ? teams : BACKEND || assignedTeams.length ? assignedTeams : derived;
-  const [picked, setPicked] = useState(null);
+  const [localUi, setLocalUi] = useState({ view: "seizoen", picked: null });
+  const curUi = ui || localUi;
+  const updUi = setUi || setLocalUi;
+  const picked = curUi.picked;
+  const setPicked = (v) => updUi((u) => ({ ...u, picked: v }));
   const [drag, setDrag] = useState(null); // { id, name, x, y }
   const [hover, setHover] = useState(null);
   const [pending, setPending] = useState(null); // speler die moet kiezen naar welk team
-  const [view, setView] = useState("seizoen"); // "seizoen" | "positie"
+  const view = curUi.view; // "seizoen" | "positie" | "persona"
+  const setView = (v) => updUi((u) => ({ ...u, view: v }));
   const team = myTeams.includes(picked) ? picked : myTeams[0];
   const dropAt = (x, y) => {
     const el = document.elementFromPoint(x, y);
