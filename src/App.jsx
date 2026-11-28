@@ -1629,6 +1629,7 @@ export default function KrasApp() {
           {tab === "spelers" && role !== "speler" && (
             <div className={detailPlayerId ? "hidden" : ""}>
             <SpelersScreen
+              canSeeTvs={role === "trainer" || role === "specialist" || role === "coordinator"}
               players={shownPlayers}
               teams={teams}
               currentUser={currentUser}
@@ -2630,7 +2631,7 @@ function StafScreen({ users, players, onTogglePlayerCoach, onSaveProfile, tempPa
 // Spelers (staff view)
 // ---------------------------------------------------------------------------
 
-function SpelersScreen({ players, teams = [], currentUser, alertLabelsByPlayer = {}, onOpen }) {
+function SpelersScreen({ players, teams = [], currentUser, alertLabelsByPlayer = {}, onOpen, canSeeTvs = false }) {
   const [q, setQ] = useState("");
   const [teamFilter, setTeamFilter] = useState([]);
   const toggleTeamFilter = (t) => setTeamFilter((f) => (f.includes(t) ? f.filter((x) => x !== t) : [...f, t]));
@@ -2682,7 +2683,7 @@ function SpelersScreen({ players, teams = [], currentUser, alertLabelsByPlayer =
         <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
           {linked.length === 0 && <div className="text-sm text-stone-400">Nog geen spelers aan jou gekoppeld.</div>}
           {linked.map((p) => (
-            <PlayerRow key={p.id} p={p} alertLabels={alertLabelsByPlayer[p.id]} onOpen={onOpen} />
+            <PlayerRow key={p.id} p={p} alertLabels={alertLabelsByPlayer[p.id]} onOpen={onOpen} canSeeTvs={canSeeTvs} />
           ))}
         </div>
       </div>
@@ -2700,13 +2701,13 @@ function SpelersScreen({ players, teams = [], currentUser, alertLabelsByPlayer =
   );
 }
 
-function PlayerRow({ p, alertLabels, onOpen }) {
+function PlayerRow({ p, alertLabels, onOpen, canSeeTvs = false }) {
   const hasAlert = !!alertLabels && alertLabels.length > 0;
   return (
     <button onClick={() => onOpen(p.id)} className="relative w-full bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-between text-left">
       {hasAlert && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
       <div>
-        <div className="font-semibold text-sm text-slate-900">{p.name}{p.dob && <span className="font-normal text-stone-400"> · {String(p.dob).slice(0, 4)}</span>}</div>
+        <div className="font-semibold text-sm text-slate-900">{p.name}{p.dob && <span className="font-normal text-stone-400"> · {String(p.dob).slice(0, 4)}</span>}{canSeeTvs && <span className="inline-flex items-center justify-center w-5 h-5 ml-1.5 rounded-full bg-stone-200 text-stone-700 text-[11px] font-bold align-middle" title="Talentscore (persona)">{tvsScore(p.tvs) || "-"}</span>}</div>
         {hasAlert && <div className="text-[11px] font-semibold text-rose-600">Aangepast naar rood: {alertLabels.join(", ")}</div>}
         <div className="flex flex-wrap gap-1 mt-1">
           {p.positions.map((pos) => <span key={pos} title={pos}><Badge>{posAbbr(pos)}</Badge></span>)}
