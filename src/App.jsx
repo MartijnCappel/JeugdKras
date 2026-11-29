@@ -2766,7 +2766,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
   const [hover, setHover] = useState(null);
   const [pending, setPending] = useState(null); // speler die moet kiezen naar welk team
   const view = curUi.view; // "seizoen" | "positie" | "persona"
-  const setView = (v) => updUi((u) => ({ ...u, view: v }));
+  const setView = (v) => updUi((u) => ({ ...u, view: v, multi: u.multi && u.multi.length ? u.multi : [team] }));
   const team = myTeams.includes(picked) ? picked : myTeams[0];
   const dropAt = (x, y) => {
     const el = document.elementFromPoint(x, y);
@@ -2821,6 +2821,11 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
 
   const belongs = (r) => (r.currentTeam ? r.currentTeam === team : (r.teams || []).includes(team));
   const inTeam = rows.filter(belongs);
+  // Per positie en Persona's: meerdere teams tegelijk te kiezen
+  const multiView = view === "positie" || view === "persona";
+  const sel = multiView ? ((curUi.multi || []).filter((t) => myTeams.includes(t)).length ? (curUi.multi || []).filter((t) => myTeams.includes(t)) : [team]) : [team];
+  const inSel = multiView ? rows.filter((r) => sel.some((t) => (r.currentTeam ? r.currentTeam === t : (r.teams || []).includes(t)))) : inTeam;
+  const teamSuffix = (r) => (sel.length > 1 ? r.currentTeam || (r.teams || []).find((t) => sel.includes(t)) || "" : "");
   const stays = inTeam.filter((r) => r.status === "blijft").sort(byName);
   const out = inTeam.filter((r) => r.status === "doorstroom").sort(byName);
   const leaving = inTeam.filter((r) => r.status === "uitstroom").sort(byName);
@@ -2924,6 +2929,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
       <div className="text-[11px] text-stone-400 mb-2">
         {view === "positie" ? (canSeeTvs ? "Sleep een speler aan het rondje met de talentscore naar de juiste positie." : "Sleep een speler aan de afkorting of ⋮⋮ naar de juiste positie.") + " Tik op de naam om de speler te openen." : view === "persona" ? (canEditTvs ? "Sleep een speler aan de afkorting of ⋮⋮ naar het juiste vak. Horizontaal: willen, verticaal: kunnen. Het cijfer in het rondje is de talentscore." : "Horizontaal: willen, verticaal: kunnen. Het cijfer in het rondje is de talentscore.") : "Sleep een speler aan de ⋮⋮ naar een ander vakje. Tik op de naam om de speler te openen."}
       </div>
+      {multiView && <div className="text-[11px] text-stone-400 mb-1">Je kunt meerdere teams tegelijk kiezen.</div>}
       <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden mb-2 text-xs font-semibold">
         {[["seizoen", "Volgend seizoen"], ["positie", "Per positie"], ...(canSeeTvs ? [["persona", "Persona's"]] : [])].map(([k, l]) => (
           <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 ${view === k ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}>{l}</button>
@@ -2933,8 +2939,11 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
         {myTeams.map((t) => (
           <button
             key={t}
-            onClick={() => setPicked(t)}
-            className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full border ${t === team ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-300"}`}
+            onClick={() => {
+              if (!multiView) { setPicked(t); return; }
+              updUi((u) => { const cur = sel.includes(t) ? sel.filter((x) => x !== t) : [...sel, t]; return cur.length ? { ...u, multi: cur } : u; });
+            }}
+            className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full border ${sel.includes(t) ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-300"}`}
           >
             {t}
           </button>
@@ -2960,7 +2969,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
             </div>
             <div className="flex-1 grid grid-cols-3 gap-2">
               {[3, 2, 1].flatMap((k) => [1, 2, 3].map((w) => {
-                const items = inTeam
+                const items = inSel
                   .filter((r) => {
                     const t = (players.find((x) => x.id === r.playerId) || {}).tvs;
                     return t && t.willen === w && t.kunnen === k;
@@ -2969,20 +2978,20 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
                 const sc = TVS_SCORE[`${w}-${k}`];
                 const tone = sc >= 7 ? "bg-emerald-50 border-emerald-300" : sc >= 4 ? "bg-orange-50 border-orange-200" : "bg-stone-50 border-stone-200";
                 return (
-                  <Box key={`${w}-${k}`} title={TVS_TYPES[`${w}-${k}`]} arrow={`${sc}`} drop={`tvs:${w}-${k}`} tone={tone} items={items} render={(r) => <Name r={r} />} />
+                  <Box key={`${w}-${k}`} title={TVS_TYPES[`${w}-${k}`]} arrow={`${sc}`} drop={`tvs:${w}-${k}`} tone={tone} items={items} render={(r) => <Name r={r} suffix={teamSuffix(r)} />} />
                 );
               }))}
             </div>
           </div>
           <div className="text-center text-[10px] uppercase font-bold tracking-wide text-stone-500 mt-1">Willen →</div>
           {(() => {
-            const items = inTeam
+            const items = inSel
               .filter((r) => {
                 const t = (players.find((x) => x.id === r.playerId) || {}).tvs;
                 return !(t && t.willen && t.kunnen);
               })
               .sort(byName);
-            return <Box title="Nog niet gescoord" arrow="-" drop="tvs:none" tone="bg-white border-stone-200" items={items} render={(r) => <Name r={r} />} className="mt-3" />;
+            return <Box title="Nog niet gescoord" arrow="-" drop="tvs:none" tone="bg-white border-stone-200" items={items} render={(r) => <Name r={r} suffix={teamSuffix(r)} />} className="mt-3" />;
           })()}
         </div>
       )}
@@ -2990,7 +2999,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
           {[...POSITION_OPTIONS, ""].map((pos) => {
             const key = (x) => (x || "").toLowerCase().replace(/\s+/g, "");
-            const items = inTeam
+            const items = inSel
               .filter((r) => {
                 const pl = players.find((x) => x.id === r.playerId);
                 const first = pl && pl.positions && pl.positions[0];
@@ -2999,7 +3008,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
               })
               .sort(byName);
             return (
-              <Box key={pos || "geen"} title={pos || "Geen positie"} arrow={pos ? POS_ABBR[key(pos)] : "?"} drop={`pos:${pos}`} tone={pos ? "bg-orange-50 border-orange-200" : "bg-white border-stone-200"} items={items} render={(r) => <Name r={r} />} />
+              <Box key={pos || "geen"} title={pos || "Geen positie"} arrow={pos ? POS_ABBR[key(pos)] : "?"} drop={`pos:${pos}`} tone={pos ? "bg-orange-50 border-orange-200" : "bg-white border-stone-200"} items={items} render={(r) => <Name r={r} suffix={teamSuffix(r)} />} />
             );
           })}
         </div>
