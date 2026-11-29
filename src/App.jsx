@@ -5,7 +5,7 @@ import {
   ClipboardList, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
   Brain, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
-  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, Layers, ArrowLeftRight
+  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, Layers, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -2643,19 +2643,92 @@ function SpelersScreen({ players, teams = [], currentUser, alertLabelsByPlayer =
         (p.teams || []).join(" ").toLowerCase().includes(ql)) &&
       (teamFilter.length === 0 || (p.teams || []).some((t) => teamFilter.includes(t)))
   );
-  const linked = filtered.filter((p) => p.coachIds.includes(currentUser.id));
-  const unlinked = filtered.filter((p) => !p.coachIds.includes(currentUser.id));
+  // Sorteren: nogmaals op dezelfde knop tikken draait de volgorde om.
+  const [sort, setSort] = useState({ key: "naam", dir: 1 });
+  const chooseSort = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 }));
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortRef = useRef(null);
+  useEffect(() => {
+    if (!sortOpen) return;
+    const close = (e) => { if (sortRef.current && !sortRef.current.contains(e.target)) setSortOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [sortOpen]);
+  const sortOptions = [["positie", "Positie"], ...(canSeeTvs ? [["persona", "Persona nr."]] : []), ["jaar", "Geboortejaar"], ["naam", "Alfabetisch"]];
+  const normPos = (s) => (s || "").toLowerCase().replace(/\s+/g, "");
+  const sortValue = (p) => {
+    if (sort.key === "positie") {
+      const idx = (p.positions || []).map((pos) => POSITION_OPTIONS.findIndex((o) => normPos(o) === normPos(pos))).filter((i) => i >= 0);
+      return idx.length ? Math.min(...idx) : null;
+    }
+    if (sort.key === "persona") return canSeeTvs ? tvsScore(p.tvs) : null;
+    if (sort.key === "jaar") return p.dob ? Number(String(p.dob).slice(0, 4)) || null : null;
+    return null;
+  };
+  const bySort = (a, b) => {
+    const byName = a.name.localeCompare(b.name, "nl");
+    if (sort.key === "naam") return sort.dir * byName;
+    const va = sortValue(a);
+    const vb = sortValue(b);
+    // Spelers zonder waarde staan altijd onderaan, ongeacht de richting
+    if (va == null && vb == null) return byName;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return va === vb ? byName : sort.dir * (va - vb);
+  };
+  const linked = filtered.filter((p) => p.coachIds.includes(currentUser.id)).sort(bySort);
+  const unlinked = filtered.filter((p) => !p.coachIds.includes(currentUser.id)).sort(bySort);
 
   return (
     <div className="p-4">
-      <div className="relative mb-3">
-        <Search size={16} className="absolute left-3 top-3 text-stone-400" />
-        <input
-          className="w-full border border-stone-300 rounded-lg pl-9 pr-3 py-2 text-sm bg-white"
-          placeholder="Zoek op naam, positie of team"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+      <div className="flex items-stretch gap-2 mb-3">
+        <div ref={sortRef} className="relative shrink-0">
+          <button
+            onClick={() => setSortOpen((o) => !o)}
+            aria-label="Sorteren"
+            title={`Sorteren: ${(sortOptions.find(([k]) => k === sort.key) || [, ""])[1]} (${sort.dir === 1 ? "oplopend" : "aflopend"})`}
+            className={`h-full flex items-center gap-0.5 border rounded-lg px-2.5 ${sortOpen ? "bg-orange-50 border-orange-300 text-orange-700" : "bg-white border-stone-300 text-stone-600"}`}
+          >
+            <ArrowUpDown size={16} />
+            {sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+          </button>
+          {sortOpen && (
+            <div className="absolute left-0 top-full mt-1 z-30 w-52 bg-white border border-stone-200 rounded-xl shadow-lg py-1">
+              <div className="px-3 pt-1.5 pb-1 text-[10px] uppercase font-semibold text-stone-400">Sorteer op</div>
+              {sortOptions.map(([k, l]) => {
+                const on = sort.key === k;
+                return (
+                  <button
+                    key={k}
+                    onClick={() => chooseSort(k)}
+                    className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left ${on ? "font-semibold text-orange-700 bg-orange-50" : "text-slate-800"}`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Check size={14} className={on ? "text-orange-600" : "invisible"} />
+                      {l}
+                    </span>
+                    {on && (
+                      <span className="flex items-center gap-1 text-xs font-normal text-orange-700">
+                        {sort.dir === 1 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                        {sort.dir === 1 ? "oplopend" : "aflopend"}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+              <div className="px-3 pt-1 pb-1.5 text-[11px] text-stone-400">Tik nogmaals om de volgorde om te draaien.</div>
+            </div>
+          )}
+        </div>
+        <div className="relative flex-1">
+          <Search size={16} className="absolute left-3 top-3 text-stone-400" />
+          <input
+            className="w-full border border-stone-300 rounded-lg pl-9 pr-3 py-2 text-sm bg-white"
+            placeholder="Zoek op naam, positie of team"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
       </div>
 
       {teams.length > 0 && (
