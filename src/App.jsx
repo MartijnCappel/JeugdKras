@@ -5,7 +5,7 @@ import {
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
   Brain, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
-  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, Layers, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown
+  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -427,6 +427,22 @@ const sortedIds = (a) => [...(a || [])].sort();
 const trainingSig = (t) => JSON.stringify([t.name, t.type, t.location, t.date, t.time, t.duration, t.notes || "", !!t.cancelled, sortedIds(t.trainerIds), sortedIds(t.playerIds)]);
 const schemaSig = (x) => JSON.stringify([x.name, x.type, x.description || "", x.endDate || "", x.items, sortedIds(x.playerIds), sortedIds(x.staffIds)]);
 const EMPTY_SEEN = { t: {}, s: {}, l: {} };
+
+// Wachtwoordveld met oogje om het wachtwoord te tonen of te verbergen
+function PasswordInput({ className = "", ...props }) {
+  const [show, setShow] = useState(false);
+  const cls = className.split(/\s+/).filter(Boolean);
+  const outer = cls.filter((c) => /^m[tb]-/.test(c)).join(" ");
+  const inner = cls.filter((c) => !/^m[tb]-/.test(c)).join(" ");
+  return (
+    <div className={`relative ${outer}`}>
+      <input {...props} type={show ? "text" : "password"} className={`${inner} pr-10`} />
+      <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Wachtwoord verbergen" : "Wachtwoord tonen"} className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1">
+        {show ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
+    </div>
+  );
+}
 
 function todayLocalISO() {
   return toISODateLocal(new Date());
@@ -2332,8 +2348,8 @@ function LoginScreen({ onLogin, onDemoLogin, onRegister, onForgot, notice, showD
               placeholder={showDemo ? "naam@kras.nl" : "E-mailadres"}
             />
             <label className="text-xs font-semibold text-stone-500 uppercase">Wachtwoord</label>
-            <input
-              type="password"
+            <PasswordInput
+              
               className="w-full border border-stone-300 rounded-lg px-3 py-2 mt-1 mb-1 text-sm"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -2447,8 +2463,8 @@ function NewPasswordScreen({ onDone }) {
       <div className="w-full max-w-sm p-6 py-10">
         <div className="bg-white rounded-2xl p-6">
           <div className="font-bold text-slate-900 mb-3">Nieuw wachtwoord instellen</div>
-          <input type="password" placeholder="Nieuw wachtwoord" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw} onChange={(e) => setPw(e.target.value)} />
-          <input type="password" placeholder="Herhaal wachtwoord" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+          <PasswordInput placeholder="Nieuw wachtwoord" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <PasswordInput placeholder="Herhaal wachtwoord" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw2} onChange={(e) => setPw2(e.target.value)} />
           {msg && <div className="text-rose-600 text-xs mb-2">{msg}</div>}
           <button
             onClick={async () => {
@@ -5508,7 +5524,7 @@ function ChangePasswordCard({ onChangePassword }) {
   const [next2, setNext2] = useState("");
   const [msg, setMsg] = useState(null);
   const input = (value, set, placeholder) => (
-    <input type="password" placeholder={placeholder} value={value} onChange={(e) => set(e.target.value)} className="w-full border border-stone-300 rounded-lg px-3 py-1.5 mb-2 text-sm bg-white" />
+    <PasswordInput placeholder={placeholder} value={value} onChange={(e) => set(e.target.value)} className="w-full border border-stone-300 rounded-lg px-3 py-1.5 mb-2 text-sm bg-white" />
   );
   return (
     <div className="bg-white rounded-xl p-3 border border-stone-200">
@@ -5553,8 +5569,8 @@ function ForcePasswordScreen({ user, onSave, onLogout }) {
         <div className="bg-white rounded-2xl p-6">
           <div className="font-bold text-slate-900 mb-1">Kies een nieuw wachtwoord</div>
           <p className="text-xs text-stone-500 mb-3">Hoi {user.firstName}, je wachtwoord is gereset. Kies nu je eigen wachtwoord om verder te gaan.</p>
-          <input type="password" placeholder="Nieuw wachtwoord (minimaal 8 tekens)" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw} onChange={(e) => setPw(e.target.value)} />
-          <input type="password" placeholder="Herhaal wachtwoord" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+          <PasswordInput placeholder="Nieuw wachtwoord (minimaal 8 tekens)" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <PasswordInput placeholder="Herhaal wachtwoord" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={pw2} onChange={(e) => setPw2(e.target.value)} />
           {msg && <div className="text-rose-600 text-xs mb-2">{msg}</div>}
           <button
             onClick={async () => {
