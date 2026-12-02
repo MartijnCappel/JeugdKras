@@ -126,6 +126,14 @@ function roleDisplay(user, activeRole) {
   return roles.map((r) => roleLabelFor(user, r)).join(" · ");
 }
 
+// Staf kan de aanwezigheid nog tot een week na de training aanpassen
+function isStaffLocked(training) {
+  const limit = new Date();
+  limit.setHours(0, 0, 0, 0);
+  limit.setDate(limit.getDate() - 7);
+  return new Date(training.date + "T00:00:00") < limit;
+}
+
 function isPastTraining(training) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -4200,13 +4208,13 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
           <div className="bg-stone-100 rounded-lg py-2"><div className="text-lg font-bold text-stone-600">{counts.onbekend}</div><div className="text-[10px] uppercase text-stone-500">onbekend</div></div>
         </div>
         {showAttendance && <>
-        {isPastTraining(training) && (
-          <div className="text-xs text-stone-400 mb-2">Deze training is al geweest — aanwezigheid kan niet meer aangepast worden.</div>
+        {isStaffLocked(training) && (
+          <div className="text-xs text-stone-400 mb-2">Deze training is meer dan een week geleden — aanwezigheid kan niet meer aangepast worden.</div>
         )}
         <div className="space-y-2">
           {parts.map((p) => {
             const status = training.attendance[p.id] || "onbekend";
-            const locked = isPastTraining(training);
+            const locked = isStaffLocked(training);
             return (
               <div key={p.id} className="flex items-center justify-between">
                 <span className="text-sm text-slate-900">{p.name}</span>
