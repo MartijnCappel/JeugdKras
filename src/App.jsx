@@ -3258,6 +3258,7 @@ function NextSeasonCard({ player, teams = [], data, onSave }) {
 function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPassword, onSaveProfile, nextSeason, onSaveNextSeason, teams = [], onToggleTeam, onAddTeam, logbook, trainings, canEdit, viewerRole, onBack, onAddLog, onToggleCoach, onTogglePosition, onUpdateCondition, onToggleModule, onUpdateTvs, onDeleteLog }) {
   const [showAddLog, setShowAddLog] = useState(false);
   const [showAllTrainings, setShowAllTrainings] = useState(false);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [confirmDeleteLogId, setConfirmDeleteLogId] = useState(null);
   const canDeleteLog = viewerRole === "trainer" || viewerRole === "begeleider" || viewerRole === "specialist";
   const canSeeTvs = viewerRole === "trainer" || viewerRole === "specialist" || viewerRole === "coordinator";
@@ -3401,15 +3402,28 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
       </div>
 
       <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
-        <div className="font-bold text-slate-900 mb-2 text-sm">Begeleiding</div>
+        <div className="flex items-center justify-between mb-2">
+          <div className="font-bold text-slate-900 text-sm">Begeleiding</div>
+          {canManageLinks && (
+            <button onClick={() => setCoachOpen((v) => !v)} className="text-xs font-semibold text-orange-600">
+              {coachOpen ? "Inklappen ▴" : "Wijzigen ▾"}
+            </button>
+          )}
+        </div>
         {canManageLinks ? (
-          <div className="space-y-1">
-            <SearchableChecklist
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {coaches.length === 0 && <div className="text-xs text-stone-400">Nog geen begeleiding gekoppeld.</div>}
+              {coaches.map((c) => (
+                <div key={c.id} className="text-xs bg-stone-100 rounded-full px-2.5 py-1">{c.firstName} {c.lastName} · {roleDisplay(c)}</div>
+              ))}
+            </div>
+            {coachOpen && <SearchableChecklist
               items={staffUsers.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
               selected={staffUsers.filter((u) => player.coachIds.includes(u.id)).map((u) => u.id)}
               onToggle={(id) => onToggleCoach(id)}
               maxH="max-h-72"
-            />
+            />}
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
