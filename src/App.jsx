@@ -4153,7 +4153,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
   const [editScope, setEditScope] = useState("instance");
   const [showAttendance, setShowAttendance] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
-  const parts = training.playerIds.map((id) => players.find((p) => p.id === id)).filter(Boolean);
+  const parts = training.playerIds.map((id) => players.find((p) => p.id === id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, "nl", { sensitivity: "base" }));
   const trainerUsers = training.trainerIds.map((id) => users.find((u) => u.id === id)).filter(Boolean);
   const staffUsers = users.filter((u) => isStaff(u));
   const counts = { aanwezig: 0, afwezig: 0, onbekend: 0 };
