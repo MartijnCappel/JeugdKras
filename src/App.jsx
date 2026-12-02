@@ -521,6 +521,7 @@ export default function KrasApp() {
   const savedScroll = useRef({ tab: null, top: 0 });
   const hadDetail = useRef(false);
   const [detailSchemaId, setDetailSchemaId] = useState(null);
+  const [fillSchemaId, setFillSchemaId] = useState(null);
   const [detailTrainingId, setDetailTrainingId] = useState(null);
   const [activeConvoId, setActiveConvoId] = useState(null);
   const [weekAnchor, setWeekAnchor] = useState(() => startOfWeek(new Date()));
@@ -575,6 +576,8 @@ export default function KrasApp() {
   const [flowRowsDb, setFlowRowsDb] = useState([]);
   const [staffTeams, setStaffTeams] = useState({}); // staffId -> [teamnamen]
   const usersT = useMemo(() => users.map((u) => ({ ...u, teamNames: staffTeams[u.id] || [] })), [users, staffTeams]);
+  const assignedSchemas = currentUser ? schemas.filter((x) => (x.staffIds || []).includes(currentUser.id)) : [];
+  const schemaStaffPick = usersT.filter((u) => u.status === "actief" && getRoles(u).some((r) => ["coordinator", "trainer", "begeleider", "specialist"].includes(r)));
   const flowRows = useMemo(() => {
     if (BACKEND) return flowRowsDb;
     return players.map((p) => {
@@ -676,13 +679,14 @@ export default function KrasApp() {
   async function loadSchemas(userId) {
     const { data, error } = await supabase
       .from("schemas")
-      .select("*, schema_players(player_id), schema_items(id,position,label,unit,target)")
+      .select("*, schema_players(player_id), schema_staff(staff_id), schema_items(id,position,label,unit,target)")
       .order("created_at");
     if (error) { flash("Schema's laden mislukt: " + error.message); return; }
     const list = (data || []).map((r) => ({
       id: r.id, name: r.name, type: r.type, description: r.description || "", endDate: r.end_date || "",
       specialistId: r.specialist_id,
       playerIds: (r.schema_players || []).map((x) => x.player_id),
+      staffIds: (r.schema_staff || []).map((x) => x.staff_id),
       items: (r.schema_items || []).slice().sort((a, b) => a.position - b.position).map((i) => ({
         id: i.id, label: i.label, unit: i.unit, target: i.target === "" ? "" : (isNaN(Number(i.target)) ? i.target : Number(i.target)),
       })),
@@ -696,13 +700,13 @@ export default function KrasApp() {
     }
   }
 
-  const LOG_KNOWN = ["id", "playerId", "type", "title", "note", "score", "date", "author", "authorId", "schemaId", "trainingId", "staffOnly"];
+  const LOG_KNOWN = ["id", "playerId", "staffId", "type", "title", "note", "score", "date", "author", "authorId", "schemaId", "trainingId", "staffOnly"];
   async function loadLogbook() {
     const { data, error } = await supabase.from("logbook").select("*").order("log_date", { ascending: false }).order("created_at", { ascending: false });
     if (error) { flash("Logboek laden mislukt: " + error.message); return; }
     const list = (data || []).map((r) => ({
       ...(r.extra || {}),
-      id: r.id, playerId: r.player_id, type: r.type, title: r.title, note: r.note, score: r.score || undefined,
+      id: r.id, playerId: r.player_id || undefined, staffId: r.staff_id || undefined, type: r.type, title: r.title, note: r.note, score: r.score || undefined,
       date: r.log_date, author: r.author_name, authorId: r.author_id,
       schemaId: r.schema_id || undefined, trainingId: r.training_id || undefined, staffOnly: r.staff_only || undefined,
     }));
@@ -736,6 +740,10 @@ export default function KrasApp() {
           const r = await supabase.from("schema_players").insert(sc.playerIds.map((p) => ({ schema_id: sc.id, player_id: p })));
           if (r.error) failed = fail("Spelers opslaan mislukt", r.error);
         }
+        if ((sc.staffIds || []).length) {
+          const r = await supabase.from("schema_staff").insert(sc.staffIds.map((p) => ({ schema_id: sc.id, staff_id: p })));
+          if (r.error) failed = fail("Stafleden opslaan mislukt", r.error);
+        }
         if ((sc.items || []).length) {
           const r = await supabase.from("schema_items").insert(itemRows(sc));
           if (r.error) failed = fail("Onderdelen opslaan mislukt", r.error);
@@ -756,6 +764,12 @@ export default function KrasApp() {
       const add = b.filter((x) => !a.includes(x)), del = a.filter((x) => !b.includes(x));
       if (add.length) { const r = await supabase.from("schema_players").insert(add.map((p) => ({ schema_id: sc.id, player_id: p }))); if (r.error) failed = fail("Opslaan mislukt", r.error); }
       for (const p of del) { const r = await supabase.from("schema_players").delete().eq("schema_id", sc.id).eq("player_id", p); if (r.error) failed = fail("Opslaan mislukt", r.error); }
+      {
+        const sa = o.staffIds || [], sb = sc.staffIds || [];
+        const sadd = sb.filter((x) => !sa.includes(x)), sdel = sa.filter((x) => !sb.includes(x));
+        if (sadd.length) { const r = await supabase.from("schema_staff").insert(sadd.map((p) => ({ schema_id: sc.id, staff_id: p }))); if (r.error) failed = fail("Opslaan mislukt", r.error); }
+        for (const p of sdel) { const r = await supabase.from("schema_staff").delete().eq("schema_id", sc.id).eq("staff_id", p); if (r.error) failed = fail("Opslaan mislukt", r.error); }
+      }
       if (!same(sc.items, o.items)) {
         const d = await supabase.from("schema_items").delete().eq("schema_id", sc.id);
         if (d.error) failed = fail("Onderdelen bijwerken mislukt", d.error);
@@ -782,7 +796,7 @@ export default function KrasApp() {
       if (oldIds.has(l.id)) continue;
       const extra = Object.fromEntries(Object.entries(l).filter(([k]) => !LOG_KNOWN.includes(k)));
       const { error } = await supabase.from("logbook").insert({
-        id: l.id, player_id: l.playerId, type: l.type || "overig", title: l.title || "", note: l.note || "",
+        id: l.id, player_id: l.playerId || null, staff_id: l.staffId || null, type: l.type || "overig", title: l.title || "", note: l.note || "",
         score: l.score || null, log_date: l.date || todayLocalISO(), author_id: l.authorId || sessionUserRef.current,
         author_name: l.author || "", schema_id: l.schemaId || null, training_id: l.trainingId || null, staff_only: !!l.staffOnly, extra,
       });
@@ -1298,7 +1312,7 @@ export default function KrasApp() {
   }
 
   const rememberScroll = () => { savedScroll.current = { tab, top: scrollEl.current ? scrollEl.current.scrollTop : 0 }; };
-  const anyDetail = !!(detailPlayerId || detailTrainingId || detailSchemaId || activeConvoId);
+  const anyDetail = !!(detailPlayerId || detailTrainingId || detailSchemaId || fillSchemaId || activeConvoId);
   useEffect(() => {
     const el = scrollEl.current;
     if (anyDetail && !hadDetail.current) { if (el) el.scrollTop = 0; }
@@ -1311,7 +1325,7 @@ export default function KrasApp() {
 
   function resetDetails() {
     setDetailPlayerId(null);
-    setDetailSchemaId(null);
+    setDetailSchemaId(null); setFillSchemaId(null);
     setDetailTrainingId(null);
     setActiveConvoId(null);
   }
@@ -1406,7 +1420,7 @@ export default function KrasApp() {
     setCurrentUserId(null);
     setActiveRole(null);
     setDetailPlayerId(null);
-    setDetailSchemaId(null);
+    setDetailSchemaId(null); setFillSchemaId(null);
     setDetailTrainingId(null);
     setActiveConvoId(null);
   }
@@ -1800,7 +1814,7 @@ export default function KrasApp() {
           )}
 
           {tab === "schemas" && isSchemaStaff && (
-            <div className={detailSchemaId ? "hidden" : ""}>
+            <div className={detailSchemaId || fillSchemaId ? "hidden" : ""}>
             <SpecialistSchemasScreen
               schemas={visibleSchemas}
               allCount={schemas.length}
@@ -1812,6 +1826,9 @@ export default function KrasApp() {
               currentUserId={currentUser.id}
               players={shownPlayers}
               teams={teams}
+              staff={schemaStaffPick}
+              assigned={assignedSchemas}
+              onFill={(id) => { rememberScroll(); setFillSchemaId(id); }}
               onOpen={(id) => { rememberScroll(); setDetailSchemaId(id); }}
               onCreate={(s) => {
                 setSchemas((ss) => [...ss, { ...s, id: newId("s"), specialistId: currentUser.id }]);
@@ -1820,11 +1837,43 @@ export default function KrasApp() {
             />
             </div>
           )}
+          {tab === "schemas" && isSchemaStaff && fillSchemaId && schemas.find((s) => s.id === fillSchemaId) && (
+            <SpelerSchemaLogScreen
+              schema={schemas.find((s) => s.id === fillSchemaId)}
+              onBack={() => setFillSchemaId(null)}
+              onLog={(values, note, overallScore) => {
+                const schema = schemas.find((s) => s.id === fillSchemaId);
+                const parts = schema.items
+                  .filter((it) => values[it.id])
+                  .map((it) => `${it.label}: ${TRAINING_FEEL_SCALE.find((s) => s.v === values[it.id])?.label}`)
+                  .join(", ");
+                setLogbook((lb) => [
+                  {
+                    id: newId("l"),
+                    authorId: currentUser.id,
+                    staffId: currentUser.id,
+                    type: "schema",
+                    title: `${schema.name} [${parts}]`,
+                    note,
+                    score: overallScore,
+                    values,
+                    date: todayLocalISO(),
+                    author: `${currentUser.firstName} ${currentUser.lastName}`,
+                    schemaId: fillSchemaId,
+                  },
+                  ...lb,
+                ]);
+                flash("Schema ingevuld");
+                setFillSchemaId(null);
+              }}
+            />
+          )}
           {tab === "schemas" && isSchemaStaff && detailSchemaId && schemas.find((s) => s.id === detailSchemaId) && (
             <SchemaDetailScreen
               schema={schemas.find((s) => s.id === detailSchemaId)}
               players={role === "coordinator" || role === "specialist" ? players : shownPlayers}
               teams={teams}
+              staff={schemaStaffPick}
               users={usersT}
               logbook={logbook}
               onBack={() => setDetailSchemaId(null)}
@@ -2024,7 +2073,7 @@ export default function KrasApp() {
                   setTab(t.key);
                   setReturnTo(null);
                   setDetailPlayerId(null);
-                  setDetailSchemaId(null);
+                  setDetailSchemaId(null); setFillSchemaId(null);
                   setDetailTrainingId(null);
                   setActiveConvoId(null);
                   if (t.key === "beheer") markBeheerSeen();
@@ -4488,7 +4537,7 @@ function ModulesScreen({ player, onUpdate }) {
 // Schema's — specialist
 // ---------------------------------------------------------------------------
 
-function SpecialistSchemasScreen({ schemas, allCount, ownCount, scope, onScope, isCoordinator, users, currentUserId, players, teams = [], onOpen, onCreate }) {
+function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate }) {
   const [showCreate, setShowCreate] = useState(false);
   const ownerName = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "onbekend"; };
   return (
@@ -4506,6 +4555,28 @@ function SpecialistSchemasScreen({ schemas, allCount, ownCount, scope, onScope, 
           ))}
         </div>
       )}
+      {assigned.length > 0 && (
+        <div className="mb-4">
+          <div className="font-bold text-slate-900 mb-2">Aan mij toegewezen</div>
+          <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
+            {assigned.map((s) => {
+              const Icon = SCHEMA_TYPE_ICON[s.type] || ClipboardList;
+              const expired = isSchemaExpired(s);
+              return (
+                <button key={s.id} onClick={() => onFill(s.id)} className={`w-full bg-white rounded-xl p-3 border flex items-center gap-3 text-left ${expired ? "border-rose-200 opacity-70" : "border-orange-200"}`}>
+                  <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Icon size={18} /></div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-sm text-slate-900">{s.name}</div>
+                    <div className="text-xs text-stone-500 truncate">Invullen · {s.items.length} onderdelen</div>
+                  </div>
+                  {expired && <span className="text-[10px] uppercase font-semibold text-rose-700 bg-rose-100 px-2 py-1 rounded-full shrink-0">Verlopen</span>}
+                  <ChevronRightIcon size={16} className="text-stone-300 shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
         {schemas.length === 0 && <div className="text-sm text-stone-400">Nog geen schema's. Tik op Nieuw om er een te maken.</div>}
         {schemas.map((s) => {
@@ -4517,7 +4588,7 @@ function SpecialistSchemasScreen({ schemas, allCount, ownCount, scope, onScope, 
               <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Icon size={18} /></div>
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-sm text-slate-900">{s.name}</div>
-                <div className="text-xs text-stone-500 truncate">{s.playerIds.length} speler(s){names ? ` · ${names}` : ""} · {s.items.length} onderdelen</div>
+                <div className="text-xs text-stone-500 truncate">{s.playerIds.length} speler(s){(s.staffIds || []).length ? ` + ${s.staffIds.length} staf` : ""}{names ? ` · ${names}` : ""} · {s.items.length} onderdelen</div>
                 {isCoordinator && s.specialistId !== currentUserId && <div className="text-[11px] text-stone-400">door {ownerName(s.specialistId)}</div>}
               </div>
               {expired && <span className="text-[10px] uppercase font-semibold text-rose-700 bg-rose-100 px-2 py-1 rounded-full shrink-0">Verlopen</span>}
@@ -4532,6 +4603,7 @@ function SpecialistSchemasScreen({ schemas, allCount, ownCount, scope, onScope, 
           title="Nieuw schema"
           submitLabel="Schema opslaan"
           players={players}
+          staff={staff}
           teams={teams}
           onClose={() => setShowCreate(false)}
           onSubmit={(s) => { onCreate(s); setShowCreate(false); }}
@@ -4596,7 +4668,7 @@ function SearchableChecklist({ items, selected, onChange, onToggle, maxH = "max-
 }
 
 // Analyse van de uitkomsten van een schema (op basis van wat spelers in hun logboek loggen).
-function SchemaAnalysis({ schema, players, logbook }) {
+function SchemaAnalysis({ schema, players, logbook, users = [] }) {
   const [openPid, setOpenPid] = useState(null);
   const entries = logbook.filter((l) => l.schemaId === schema.id && !l.staffOnly);
   const nameOf = (id) => players.find((p) => p.id === id)?.name || "Onbekende speler";
@@ -4607,13 +4679,18 @@ function SchemaAnalysis({ schema, players, logbook }) {
     const hit = [...TRAINING_FEEL_SCALE].sort((a, b) => b.label.length - a.label.length).find((sc) => (e.title || "").includes(`${it.label}: ${sc.label}`));
     return hit ? hit.v : null;
   };
-  const byPlayer = schema.playerIds.map((pid) => {
-    const logs = entries.filter((e) => e.playerId === pid).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const staffName = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName} (staf)` : "Onbekende stafmedewerker"; };
+  const participants = [
+    ...schema.playerIds.map((pid) => ({ pid, name: nameOf(pid), match: (e) => e.playerId === pid })),
+    ...(schema.staffIds || []).map((sid) => ({ pid: "staf:" + sid, name: staffName(sid), match: (e) => e.staffId === sid && !e.playerId })),
+  ];
+  const byPlayer = participants.map(({ pid, name, match }) => {
+    const logs = entries.filter(match).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
     const scores = logs.map((l) => l.score).filter(Boolean);
     const last = scores.length ? scores[scores.length - 1] : null;
     const before = scores.slice(0, -1);
     const diff = last !== null && before.length ? last - avg(before) : null;
-    return { pid, name: nameOf(pid), n: logs.length, avg: avg(scores), last, lastDate: logs.length ? logs[logs.length - 1].date : null, trend: diff === null ? null : diff >= 0.5 ? "up" : diff <= -0.5 ? "down" : "flat" };
+    return { pid, name, match, n: logs.length, avg: avg(scores), last, lastDate: logs.length ? logs[logs.length - 1].date : null, trend: diff === null ? null : diff >= 0.5 ? "up" : diff <= -0.5 ? "down" : "flat" };
   });
   const logged = byPlayer.filter((x) => x.n > 0);
   const notLogged = byPlayer.filter((x) => x.n === 0);
@@ -4633,7 +4710,7 @@ function SchemaAnalysis({ schema, players, logbook }) {
         <>
           <div className="grid grid-cols-3 gap-2 mb-4 text-center">
             <div className="bg-stone-50 rounded-lg py-2"><div className="text-lg font-bold text-slate-900">{entries.length}</div><div className="text-[10px] uppercase text-stone-400">logs</div></div>
-            <div className="bg-stone-50 rounded-lg py-2"><div className="text-lg font-bold text-slate-900">{logged.length}/{schema.playerIds.length}</div><div className="text-[10px] uppercase text-stone-400">spelers</div></div>
+            <div className="bg-stone-50 rounded-lg py-2"><div className="text-lg font-bold text-slate-900">{logged.length}/{participants.length}</div><div className="text-[10px] uppercase text-stone-400">deelnemers</div></div>
             <div className="bg-stone-50 rounded-lg py-2"><div className="text-lg font-bold text-slate-900">{fmt(overall)}</div><div className="text-[10px] uppercase text-stone-400">gem. score</div></div>
           </div>
 
@@ -4655,7 +4732,7 @@ function SchemaAnalysis({ schema, players, logbook }) {
           <div className="space-y-1">
             {logged.sort((a, b) => a.name.localeCompare(b.name, "nl")).map((x) => {
               const open = openPid === x.pid;
-              const logs = entries.filter((e) => e.playerId === x.pid).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+              const logs = entries.filter(x.match).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
               const pItems = schema.items.map((it) => {
                 const vals = logs.map((e) => itemValue(e, it)).filter(Boolean);
                 return { it, n: vals.length, avg: avg(vals) };
@@ -4717,7 +4794,7 @@ function SchemaAnalysis({ schema, players, logbook }) {
   );
 }
 
-function SchemaFormModal({ title, submitLabel, players, teams = [], initial, onClose, onSubmit }) {
+function SchemaFormModal({ title, submitLabel, players, staff = [], teams = [], initial, onClose, onSubmit }) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({
     name: initial?.name || "",
@@ -4727,6 +4804,7 @@ function SchemaFormModal({ title, submitLabel, players, teams = [], initial, onC
   });
   const [items, setItems] = useState(initial?.items?.length ? initial.items : [{ id: "n1", label: "", unit: "", target: "" }]);
   const [selectedPlayers, setSelectedPlayers] = useState(initial?.playerIds || []);
+  const [selectedStaff, setSelectedStaff] = useState(initial?.staffIds || []);
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-end lg:items-center justify-center z-50" onClick={onClose}>
@@ -4774,7 +4852,7 @@ function SchemaFormModal({ title, submitLabel, players, teams = [], initial, onC
 
         {step === 2 && (
           <>
-            <div className="text-xs font-semibold text-stone-500 mb-1">Voor wie</div>
+            <div className="text-xs font-semibold text-stone-500 mb-1">Spelers</div>
             <div className="mb-4">
               <SearchableChecklist
                 items={players.map((p) => ({ id: p.id, label: p.name, teams: p.teams || [] }))}
@@ -4782,13 +4860,26 @@ function SchemaFormModal({ title, submitLabel, players, teams = [], initial, onC
                 onChange={setSelectedPlayers}
               />
             </div>
+            {staff.length > 0 && (
+              <>
+                <div className="text-xs font-semibold text-stone-500 mb-1">Stafleden <span className="font-normal text-stone-400">(vullen het schema zelf in)</span></div>
+                <div className="mb-4">
+                  <SearchableChecklist
+                    items={staff.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
+                    selected={selectedStaff}
+                    onChange={setSelectedStaff}
+                    maxH="max-h-48"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="flex-1 bg-stone-100 text-stone-600 font-semibold py-2.5 rounded-lg">
                 Terug
               </button>
               <button
-                onClick={() => selectedPlayers.length > 0 && onSubmit({ ...form, playerIds: selectedPlayers, items: items.filter((i) => i.label) })}
+                onClick={() => (selectedPlayers.length > 0 || selectedStaff.length > 0) && onSubmit({ ...form, playerIds: selectedPlayers, staffIds: selectedStaff, items: items.filter((i) => i.label) })}
                 className="flex-1 bg-orange-600 text-white font-bold py-2.5 rounded-lg"
               >
                 {submitLabel}
@@ -4801,7 +4892,7 @@ function SchemaFormModal({ title, submitLabel, players, teams = [], initial, onC
   );
 }
 
-function SchemaDetailScreen({ schema, players, teams = [], users = [], logbook = [], onBack, onDelete, onUpdate }) {
+function SchemaDetailScreen({ schema, players, staff = [], teams = [], users = [], logbook = [], onBack, onDelete, onUpdate }) {
   const [showEdit, setShowEdit] = useState(false);
   const names = schema.playerIds.map((id) => players.find((p) => p.id === id)?.name).filter(Boolean);
   const Icon = SCHEMA_TYPE_ICON[schema.type];
@@ -4821,6 +4912,9 @@ function SchemaDetailScreen({ schema, players, teams = [], users = [], logbook =
           {expired && <span className="text-[10px] uppercase font-semibold text-rose-700 bg-rose-100 px-2 py-1 rounded-full shrink-0">Verlopen</span>}
         </div>
         <div className="text-sm text-stone-500 mb-2">Voor {names.join(", ") || "—"}</div>
+        {(schema.staffIds || []).length > 0 && (
+          <div className="text-sm text-stone-500 mb-2">Staf: {schema.staffIds.map((id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "onbekend"; }).join(", ")}</div>
+        )}
         {schema.endDate && (
           <div className="text-xs text-stone-400 mb-2">Einddatum: {new Date(schema.endDate).toLocaleDateString("nl-NL")}</div>
         )}
@@ -4829,7 +4923,7 @@ function SchemaDetailScreen({ schema, players, teams = [], users = [], logbook =
           Bewerken
         </button>
       </div>
-      <SchemaAnalysis schema={schema} players={players} logbook={logbook} />
+      <SchemaAnalysis schema={schema} players={players} logbook={logbook} users={users} />
       <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
         <div className="font-bold text-slate-900 mb-2 text-sm">Onderdelen</div>
         <div className="space-y-2">
@@ -4850,6 +4944,7 @@ function SchemaDetailScreen({ schema, players, teams = [], users = [], logbook =
           title="Schema bewerken"
           submitLabel="Wijzigingen opslaan"
           players={players}
+          staff={staff}
           teams={teams}
           initial={schema}
           onClose={() => setShowEdit(false)}
