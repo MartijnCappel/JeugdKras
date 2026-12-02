@@ -2064,7 +2064,6 @@ export default function KrasApp() {
               role={role}
               users={usersT}
               onLogout={logout}
-              onOpenPlayerNamesOnly={role === "speler"}
               players={shownPlayers}
               onSaveProfile={(f) => saveProfileData(currentUser.id, f)}
               onChangePassword={changeOwnPassword}
@@ -5516,17 +5515,6 @@ function MeerScreen({ user, role, users, onLogout, players, onUpdateTitle, onSav
         </div>
       )}
 
-      {role === "speler" && (
-        <div className="bg-white rounded-xl p-3 border border-stone-200">
-          <div className="text-sm font-semibold text-slate-900 mb-2 flex items-center gap-1"><Eye size={14} /> Overige spelers</div>
-          <div className="space-y-1">
-            {players.filter((p) => p.userId !== user.id).map((p) => (
-              <div key={p.id} className="text-sm text-stone-700 py-0.5">{p.name}</div>
-            ))}
-          </div>
-          <div className="text-[11px] text-stone-400 mt-2">Je ziet alleen namen van andere spelers.</div>
-        </div>
-      )}
 
       <button onClick={onLogout} className="w-full bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-center gap-2 text-rose-600 font-semibold text-sm">
         <LogOut size={16} /> Uitloggen
