@@ -3865,6 +3865,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
       {showCreate && (
         <CreateTrainingModal
           players={players}
+          defaultDate={selDay || todayLocalISO()}
           staffUsers={staffUsers}
           onClose={() => setShowCreate(false)}
           onCreate={(t) => { onCreate(t); setShowCreate(false); }}
@@ -3874,10 +3875,10 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
   );
 }
 
-function CreateTrainingModal({ players, staffUsers, onClose, onCreate }) {
+function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCreate }) {
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState({ name: "", type: TRAINING_TYPE_OPTIONS[0], location: TRAINING_LOCATION_OPTIONS[0], date: "2026-09-15", time: "18:00", duration: 60, notes: "", recurrence: "eenmalig", weeks: 8 });
-  const [selected, setSelected] = useState(players.map((p) => p.id));
+  const [form, setForm] = useState({ name: "", type: TRAINING_TYPE_OPTIONS[0], location: TRAINING_LOCATION_OPTIONS[0], date: defaultDate || todayLocalISO(), time: "18:00", duration: 60, notes: "", recurrence: "eenmalig", weeks: 8 });
+  const [selected, setSelected] = useState([]);
   const [selectedTrainers, setSelectedTrainers] = useState([]);
 
   return (
