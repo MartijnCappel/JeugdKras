@@ -1779,6 +1779,12 @@ export default function KrasApp() {
                 setDetailTrainingId(null);
                 flash("Training verwijderd");
               }}
+              onDeleteSeries={() => {
+                const base = trainings.find((t) => t.id === detailTrainingId);
+                setTrainings((ts) => ts.filter((t) => (base?.seriesId ? t.seriesId !== base.seriesId : t.id !== detailTrainingId)));
+                setDetailTrainingId(null);
+                flash("Hele serie verwijderd");
+              }}
               onSendMessage={(text) => {
                 setTrainings((ts) =>
                   ts.map((t) => (t.id === detailTrainingId ? { ...t, chat: [...(t.chat || []), { from: currentUser.id, text }] } : t))
@@ -3976,7 +3982,7 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCrea
   );
 }
 
-function TrainingDetailScreen({ training, players, users, currentUser, onBack, onSetAttendance, onDelete, onSendMessage, onUpdateTraining, onCancelTraining }) {
+function TrainingDetailScreen({ training, players, users, currentUser, onBack, onSetAttendance, onDelete, onDeleteSeries, onSendMessage, onUpdateTraining, onCancelTraining }) {
   const [showEdit, setShowEdit] = useState(false);
   const [editScope, setEditScope] = useState("instance");
   const [showCancel, setShowCancel] = useState(false);
@@ -4070,6 +4076,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
           scope={editScope}
           onClose={() => setShowEdit(false)}
           onSave={(changes) => { onUpdateTraining(changes, editScope); setShowEdit(false); }}
+          onDeleteSeries={() => { setShowEdit(false); onDeleteSeries(); }}
         />
       )}
       {showCancel && (
@@ -4083,7 +4090,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
   );
 }
 
-function EditTrainingModal({ training, players, staffUsers, scope, onClose, onSave }) {
+function EditTrainingModal({ training, players, staffUsers, scope, onClose, onSave, onDeleteSeries }) {
   const [form, setForm] = useState({ name: training.name, type: training.type, location: training.location || TRAINING_LOCATION_OPTIONS[0], date: training.date, time: training.time, duration: training.duration, notes: training.notes || "" });
   const [selected, setSelected] = useState(training.playerIds);
   const [selectedTrainers, setSelectedTrainers] = useState(training.trainerIds);
@@ -4142,6 +4149,14 @@ function EditTrainingModal({ training, players, staffUsers, scope, onClose, onSa
         >
           Opslaan
         </button>
+        {scope === "series" && training.seriesId && (
+          <button
+            onClick={() => { if (confirm("Alle trainingen in deze serie permanent verwijderen?")) onDeleteSeries(); }}
+            className="w-full mt-2 bg-rose-100 text-rose-700 text-sm font-semibold py-2.5 rounded-lg flex items-center justify-center gap-1"
+          >
+            <Trash2 size={16} /> Hele serie verwijderen
+          </button>
+        )}
       </div>
     </div>
   );
