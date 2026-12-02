@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
-  ClipboardList, TrendingUp, LogOut, Send, Check, X, Plus,
+  ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
   Brain, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
   UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, Layers, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown
@@ -26,6 +26,7 @@ const SCHEMA_TYPE_ICON = {
   loop: Footprints,
   herstel: HeartPulse,
   mentaal: Brain,
+  vragenlijst: ListChecks,
   anders: ClipboardList,
 };
 
@@ -35,6 +36,7 @@ const SCHEMA_TYPE_LABEL = {
   loop: "Looptraining",
   herstel: "Herstel",
   mentaal: "Sportpsychologie",
+  vragenlijst: "Vragenlijst",
   anders: "Anders",
 };
 
