@@ -421,6 +421,13 @@ function toISODateLocal(d) {
   return `${y}-${m}-${day}`;
 }
 
+// Wijzigingsbolletjes: per gebruiker (op dit apparaat) onthouden we van trainingen en schema's hoe ze
+// er laatst uitzagen toen je ze bekeek, en van logboekregels welke je al zag.
+const sortedIds = (a) => [...(a || [])].sort();
+const trainingSig = (t) => JSON.stringify([t.name, t.type, t.location, t.date, t.time, t.duration, t.notes || "", !!t.cancelled, sortedIds(t.trainerIds), sortedIds(t.playerIds)]);
+const schemaSig = (x) => JSON.stringify([x.name, x.type, x.description || "", x.endDate || "", x.items, sortedIds(x.playerIds), sortedIds(x.staffIds)]);
+const EMPTY_SEEN = { t: {}, s: {}, l: {} };
+
 function todayLocalISO() {
   return toISODateLocal(new Date());
 }
@@ -480,6 +487,7 @@ export default function KrasApp() {
     const next = typeof updater === "function" ? updater(old) : updater;
     trainingsRef.current = next;
     setTrainingsState(next);
+    rebaseSeen("t", old, next, trainingSig);
     if (BACKEND) enqueue(() => persistTrainingDiff(old, next));
   }
   const [schemas, setSchemasState] = useState(BACKEND ? [] : initialSchemas);
@@ -491,6 +499,7 @@ export default function KrasApp() {
     const next = typeof updater === "function" ? updater(old) : updater;
     schemasRef.current = next;
     setSchemasState(next);
+    rebaseSeen("s", old, next, schemaSig);
     if (BACKEND) enqueue(() => persistSchemaDiff(old, next));
   }
   function setLogbook(updater) {
@@ -498,6 +507,7 @@ export default function KrasApp() {
     const next = typeof updater === "function" ? updater(old) : updater;
     logbookRef.current = next;
     setLogbookState(next);
+    rebaseSeen("l", old, next, () => 1);
     if (BACKEND) enqueue(() => persistLogbookDiff(old, next));
   }
   const [conversations, setConversationsState] = useState(BACKEND ? [] : initialConversations);
@@ -530,6 +540,8 @@ export default function KrasApp() {
   const [seenConversationCounts, setSeenConversationCounts] = useState({});
   const [beheerSeenCount, setBeheerSeenCount] = useState(0);
   const [seenSchemaIds, setSeenSchemaIds] = useState([]);
+  const [changeSeen, setChangeSeen] = useState(EMPTY_SEEN);
+  const [dataReady, setDataReady] = useState(!BACKEND);
   // Per gebruiker bijgehouden welke nieuwe trainingen al bekeken zijn.
   const [seenTrainingIds, setSeenTrainingIds] = useState({});
   // Wijzigingen van spelers naar een rode score (<= 2) in hun voortgang, en per gebruiker welke al gezien zijn.
@@ -576,6 +588,87 @@ export default function KrasApp() {
   const [flowRowsDb, setFlowRowsDb] = useState([]);
   const [staffTeams, setStaffTeams] = useState({}); // staffId -> [teamnamen]
   const usersT = useMemo(() => users.map((u) => ({ ...u, teamNames: staffTeams[u.id] || [] })), [users, staffTeams]);
+  // --- Wijzigingsbolletjes -------------------------------------------------
+  const seenKey = currentUserId ? "kras_seen_" + currentUserId : null;
+  const [seenLoadedFor, setSeenLoadedFor] = useState(null);
+  useEffect(() => {
+    if (!seenKey) { setSeenLoadedFor(null); return; }
+    let v = EMPTY_SEEN;
+    try { const raw = localStorage.getItem(seenKey); if (raw) v = { ...EMPTY_SEEN, ...JSON.parse(raw) }; } catch (e) { /* geen opslag */ }
+    setChangeSeen(v);
+    setSeenLoadedFor(seenKey);
+  }, [seenKey]);
+  useEffect(() => {
+    if (!seenKey || seenLoadedFor !== seenKey) return;
+    try { localStorage.setItem(seenKey, JSON.stringify(changeSeen)); } catch (e) { /* geen opslag */ }
+  }, [changeSeen, seenKey, seenLoadedFor]);
+  // Eigen wijzigingen tellen niet als "nieuw"
+  function rebaseSeen(kind, oldList, newList, sigFn) {
+    const oldMap = new Map(oldList.map((x) => [x.id, sigFn(x)]));
+    const upd = {};
+    newList.forEach((x) => { const sg = sigFn(x); if (oldMap.get(x.id) !== sg) upd[x.id] = sg; });
+    if (Object.keys(upd).length) setChangeSeen((c) => ({ ...c, [kind]: { ...(c[kind] || {}), ...upd } }));
+  }
+  function markSeen(kind, items, sigFn) {
+    if (!items.length) return;
+    setChangeSeen((c) => {
+      const cur = c[kind] || {};
+      const upd = {};
+      items.forEach((x) => { const sg = sigFn(x); if (cur[x.id] !== sg) upd[x.id] = sg; });
+      return Object.keys(upd).length ? { ...c, [kind]: { ...cur, ...upd } } : c;
+    });
+  }
+  // Basis vastleggen: wat er bij het eerste laden al is, geldt als gezien
+  useEffect(() => {
+    if (!dataReady || !seenKey || seenLoadedFor !== seenKey) return;
+    setChangeSeen((c) => {
+      const t = { ...(c.t || {}) }, sc = { ...(c.s || {}) }, l = { ...(c.l || {}) };
+      let ch = false;
+      const first = !c.init;
+      trainings.forEach((x) => { if (t[x.id] === undefined) { t[x.id] = trainingSig(x); ch = true; } });
+      schemas.forEach((x) => { if (sc[x.id] === undefined) { sc[x.id] = schemaSig(x); ch = true; } });
+      if (first) { logbook.forEach((x) => { if (l[x.id] === undefined) { l[x.id] = 1; ch = true; } }); }
+      if (!ch && !first) return c;
+      return { ...c, t, s: sc, l, init: true };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataReady, seenKey, seenLoadedFor, trainings, schemas, logbook]);
+  const changedTrainingIds = new Set(trainings.filter((x) => changeSeen.t[x.id] !== undefined && changeSeen.t[x.id] !== trainingSig(x)).map((x) => x.id));
+  const changedSchemaIds = new Set(schemas.filter((x) => changeSeen.s[x.id] !== undefined && changeSeen.s[x.id] !== schemaSig(x)).map((x) => x.id));
+  const myPlayerId = currentUser ? players.find((p) => p.userId === currentUser.id)?.id : null;
+  const newLogPlayerIds = new Set(
+    logbook
+      .filter((l) => changeSeen.init && changeSeen.l[l.id] === undefined && l.playerId && l.authorId !== currentUserId)
+      .map((l) => l.playerId)
+  );
+  function markPlayerLogsSeen(playerId) {
+    const items = logbookRef.current.filter((l) => l.playerId === playerId);
+    markSeen("l", items, () => 1);
+  }
+  // Bekeken = verdwijnt het bolletje
+  useEffect(() => {
+    if (detailTrainingId) markSeen("t", trainingsRef.current.filter((x) => x.id === detailTrainingId), trainingSig);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailTrainingId, trainings]);
+  useEffect(() => {
+    const sid = fillSchemaId || detailSchemaId;
+    if (!sid) return;
+    markSeen("s", schemasRef.current.filter((x) => x.id === sid), schemaSig);
+    if (!seenSchemaIds.includes(sid) && (schemasRef.current.find((x) => x.id === sid)?.staffIds || []).includes(currentUserId)) markSchemaSeen(sid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailSchemaId, fillSchemaId, schemas]);
+  useEffect(() => {
+    if (tab === "spelers" && detailPlayerId) markPlayerLogsSeen(detailPlayerId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, detailPlayerId, logbook]);
+  useEffect(() => {
+    const leaving = tab;
+    return () => {
+      if (leaving === "eigen" && myPlayerId) markSeen("t", trainingsRef.current.filter((x) => x.playerIds.includes(myPlayerId)), trainingSig);
+      if (leaving === "voortgang" && myPlayerId) markPlayerLogsSeen(myPlayerId);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const assignedSchemas = currentUser ? schemas.filter((x) => (x.staffIds || []).includes(currentUser.id)) : [];
   const schemaStaffPick = usersT.filter((u) => u.status === "actief" && getRoles(u).some((r) => ["coordinator", "trainer", "begeleider", "specialist"].includes(r)));
   const flowRows = useMemo(() => {
@@ -1065,6 +1158,7 @@ export default function KrasApp() {
     await loadNextSeason();
     await loadFlowRows();
     await loadStaffTeams();
+    setDataReady(true);
   }
 
   async function persistTrainingDiff(oldList, newList) {
@@ -1483,7 +1577,7 @@ export default function KrasApp() {
     return <WaitingProfileScreen user={currentUser} onLogout={logout} />;
   }
   const berichtenUnread = conversations.some((c) => c.participantIds.includes(currentUser.id) && conversationHasUnread(c));
-  const trainingenUnread = trainings.some(
+  const trainingenUnread = changedTrainingIds.size > 0 || trainings.some(
     (t) =>
       isNewTrainingFor(t, currentUser.id, players, seenTrainingIds) ||
       (isInvolvedInTraining(t, currentUser.id, players) && unreadChatCount(t, currentUser.id, chatReadCounts))
@@ -1499,11 +1593,19 @@ export default function KrasApp() {
       alertLabelsByPlayer[a.playerId] = Array.from(new Set([...(alertLabelsByPlayer[a.playerId] || []), label]));
     });
   }
+  if (role !== "speler") {
+    shownPlayers.forEach((p) => {
+      if (newLogPlayerIds.has(p.id)) alertLabelsByPlayer[p.id] = Array.from(new Set([...(alertLabelsByPlayer[p.id] || []), "Nieuwe logregel"]));
+    });
+  }
   const spelersUnread = Object.keys(alertLabelsByPlayer).length > 0;
   const pendingCount = users.filter((u) => u.status === "in afwachting").length;
   const beheerUnread = pendingCount > beheerSeenCount;
   const mySchemas = myPlayer ? schemas.filter((s) => s.playerIds.includes(myPlayer.id)) : [];
-  const schemasUnread = role === "speler" && mySchemas.some((s) => !seenSchemaIds.includes(s.id));
+  const schemasUnread =
+    (role === "speler" && mySchemas.some((s) => !seenSchemaIds.includes(s.id))) ||
+    changedSchemaIds.size > 0 ||
+    (role !== "speler" && assignedSchemas.some((s) => !seenSchemaIds.includes(s.id)));
   const TAB_UNREAD = {
     berichten: berichtenUnread,
     trainingen: trainingenUnread,
@@ -1511,6 +1613,7 @@ export default function KrasApp() {
     beheer: beheerUnread,
     schemas: schemasUnread,
     spelers: spelersUnread,
+    voortgang: role === "speler" && !!myPlayerId && newLogPlayerIds.has(myPlayerId),
   };
 
   return (
@@ -1744,6 +1847,7 @@ export default function KrasApp() {
               currentUser={currentUser}
               chatReadCounts={chatReadCounts}
               seenTrainingIds={seenTrainingIds}
+              changedTrainingIds={changedTrainingIds}
               weekAnchor={weekAnchor}
               setWeekAnchor={setWeekAnchor}
               onOpen={(id) => { rememberScroll(); setDetailTrainingId(id); markTrainingRead(id); markTrainingSeen(id); }}
@@ -1841,6 +1945,8 @@ export default function KrasApp() {
               teams={teams}
               staff={schemaStaffPick}
               assigned={assignedSchemas}
+              seenSchemaIds={seenSchemaIds}
+              changedSchemaIds={changedSchemaIds}
               onFill={(id) => { rememberScroll(); setFillSchemaId(id); }}
               onOpen={(id) => { rememberScroll(); setDetailSchemaId(id); }}
               onCreate={(s) => {
@@ -1906,6 +2012,7 @@ export default function KrasApp() {
             <SpelerSchemasScreen
               schemas={schemas.filter((s) => s.playerIds.includes(players.find((p) => p.userId === currentUser.id)?.id))}
               seenSchemaIds={seenSchemaIds}
+              changedSchemaIds={changedSchemaIds}
               onOpen={(id) => { setDetailSchemaId(id); markSchemaSeen(id); }}
             />
           )}
@@ -1951,6 +2058,7 @@ export default function KrasApp() {
               currentUser={currentUser}
               chatReadCounts={chatReadCounts}
               seenTrainingIds={seenTrainingIds}
+              changedTrainingIds={changedTrainingIds}
               onOpenChat={(trainingId) => { markTrainingRead(trainingId); markTrainingSeen(trainingId); }}
               onSetOwnAttendance={(trainingId, status) => {
                 markTrainingSeen(trainingId);
@@ -3777,7 +3885,7 @@ const PROGRESS_FIELD_LABEL = { mood: "Mood", fatigue: "Vermoeidheid", physicalCo
 // Trainingen (staff)
 // ---------------------------------------------------------------------------
 
-function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, weekAnchor, setWeekAnchor, onOpen, onCreate }) {
+function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate }) {
   const [showCreate, setShowCreate] = useState(false);
   const [filterMode, setFilterMode] = useState("mijn");
   const staffUsers = users.filter((u) => isStaff(u));
@@ -3875,6 +3983,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
           const counts = { aanwezig: 0, afwezig: 0, onbekend: 0 };
           t.playerIds.forEach((pid) => { counts[t.attendance[pid] || "onbekend"]++; });
           const unread =
+            changedTrainingIds.has(t.id) ||
             isNewTrainingFor(t, currentUser.id, players, seenTrainingIds) ||
             (isInvolvedInTraining(t, currentUser.id, players) && unreadChatCount(t, currentUser.id, chatReadCounts));
           return (
@@ -4271,7 +4380,7 @@ function TrainingChat({ training, users, currentUser, onSend }) {
 // Speler: eigen schema (training week) + attendance
 // ---------------------------------------------------------------------------
 
-function SpelerEigenScreen({ player, trainings, users, currentUser, chatReadCounts, seenTrainingIds = {}, onOpenChat, onSetOwnAttendance, onSendTrainingMessage, onLogTraining }) {
+function SpelerEigenScreen({ player, trainings, users, currentUser, chatReadCounts, seenTrainingIds = {}, changedTrainingIds = new Set(), onOpenChat, onSetOwnAttendance, onSendTrainingMessage, onLogTraining }) {
   const [openChatFor, setOpenChatFor] = useState(null);
   const [logForTraining, setLogForTraining] = useState(null);
   const sorted = trainings.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -4287,7 +4396,7 @@ function SpelerEigenScreen({ player, trainings, users, currentUser, chatReadCoun
             <div key={t.id} className={`bg-white rounded-xl p-3 border ${t.cancelled ? "border-rose-200 opacity-70" : "border-stone-200"}`}>
               <div className="flex items-center justify-between mb-1">
                 <div className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
-                  {isNew && <span className="w-2.5 h-2.5 bg-rose-500 rounded-full shrink-0" title="Nieuwe training" />}
+                  {(isNew || changedTrainingIds.has(t.id)) && <span className="w-2.5 h-2.5 bg-rose-500 rounded-full shrink-0" title={isNew ? "Nieuwe training" : "Training gewijzigd"} />}
                   {t.name}
                 </div>
                 <span className={`text-[10px] uppercase font-semibold px-2 py-1 rounded-full ${t.cancelled ? "bg-rose-100 text-rose-700" : "bg-orange-100 text-orange-700"}`}>
@@ -4585,7 +4694,7 @@ function ModulesScreen({ player, onUpdate }) {
 // Schema's — specialist
 // ---------------------------------------------------------------------------
 
-function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate }) {
+function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate, seenSchemaIds = [], changedSchemaIds = new Set() }) {
   const [showCreate, setShowCreate] = useState(false);
   const ownerName = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "onbekend"; };
   return (
@@ -4611,7 +4720,8 @@ function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, s
               const Icon = SCHEMA_TYPE_ICON[s.type] || ClipboardList;
               const expired = isSchemaExpired(s);
               return (
-                <button key={s.id} onClick={() => onFill(s.id)} className={`w-full bg-white rounded-xl p-3 border flex items-center gap-3 text-left ${expired ? "border-rose-200 opacity-70" : "border-orange-200"}`}>
+                <button key={s.id} onClick={() => onFill(s.id)} className={`relative w-full bg-white rounded-xl p-3 border flex items-center gap-3 text-left ${expired ? "border-rose-200 opacity-70" : "border-orange-200"}`}>
+                  {(!seenSchemaIds.includes(s.id) || changedSchemaIds.has(s.id)) && <span className="absolute top-3 right-3 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
                   <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Icon size={18} /></div>
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold text-sm text-slate-900">{s.name}</div>
@@ -4632,7 +4742,8 @@ function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, s
           const names = s.playerIds.map((id) => players.find((p) => p.id === id)?.name).filter(Boolean).join(", ");
           const expired = isSchemaExpired(s);
           return (
-            <button key={s.id} onClick={() => onOpen(s.id)} className={`w-full bg-white rounded-xl p-3 border flex items-center gap-3 text-left ${expired ? "border-rose-200 opacity-70" : "border-stone-200"}`}>
+            <button key={s.id} onClick={() => onOpen(s.id)} className={`relative w-full bg-white rounded-xl p-3 border flex items-center gap-3 text-left ${expired ? "border-rose-200 opacity-70" : "border-stone-200"}`}>
+              {changedSchemaIds.has(s.id) && <span className="absolute top-3 right-3 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
               <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Icon size={18} /></div>
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-sm text-slate-900">{s.name}</div>
@@ -5007,7 +5118,7 @@ function SchemaDetailScreen({ schema, players, staff = [], teams = [], users = [
 // Schema's — speler
 // ---------------------------------------------------------------------------
 
-function SpelerSchemasScreen({ schemas, seenSchemaIds, onOpen }) {
+function SpelerSchemasScreen({ schemas, seenSchemaIds, changedSchemaIds = new Set(), onOpen }) {
   return (
     <div className="p-4">
       <div className="font-bold text-slate-900 mb-3">Jouw schema's</div>
@@ -5016,7 +5127,7 @@ function SpelerSchemasScreen({ schemas, seenSchemaIds, onOpen }) {
         {schemas.map((s) => {
           const Icon = SCHEMA_TYPE_ICON[s.type];
           const expired = isSchemaExpired(s);
-          const unread = !seenSchemaIds.includes(s.id);
+          const unread = !seenSchemaIds.includes(s.id) || changedSchemaIds.has(s.id);
           return (
             <button key={s.id} onClick={() => onOpen(s.id)} className={`relative w-full bg-white rounded-xl p-3 border flex items-center gap-3 text-left ${expired ? "border-rose-200 opacity-70" : "border-stone-200"}`}>
               {unread && <span className="absolute top-3 right-3 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
