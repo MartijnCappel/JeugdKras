@@ -2000,6 +2000,11 @@ export default function KrasApp() {
           {tab === "voortgang" && role === "speler" && (
             <VoortgangScreen
               player={players.find((p) => p.userId === currentUser.id)}
+              onAddLog={(entry) => {
+                const me = players.find((p) => p.userId === currentUser.id);
+                setLogbook((lb) => [{ ...entry, id: newId("l"), authorId: currentUser.id, playerId: me.id, author: `${currentUser.firstName} ${currentUser.lastName}` }, ...lb]);
+                flash("Logboekregel toegevoegd");
+              }}
               logbook={logbook.filter((l) => !l.staffOnly && l.playerId === players.find((p) => p.userId === currentUser.id)?.id)}
               onUpdate={(field, value) => {
                 const me = players.find((p) => p.userId === currentUser.id);
@@ -4356,7 +4361,8 @@ function TrainingLogModal({ training, onClose, onSave }) {
 // Voortgang (speler)
 // ---------------------------------------------------------------------------
 
-function VoortgangScreen({ player, logbook, onUpdate }) {
+function VoortgangScreen({ player, logbook, onUpdate, onAddLog }) {
+  const [showAdd, setShowAdd] = useState(false);
   if (!player) return <div className="p-4 text-sm text-stone-400">Geen spelersprofiel gekoppeld.</div>;
   return (
     <div className="p-4 space-y-4">
@@ -4366,7 +4372,12 @@ function VoortgangScreen({ player, logbook, onUpdate }) {
         <SmileyScale title="Fysieke toestand" scale={CONDITION_SCALE} value={player.physicalCondition} onChange={(v) => onUpdate("physicalCondition", v)} />
       </div>
       <div>
-        <div className="font-bold text-slate-900 mb-2">Jouw logboek</div>
+        <div className="flex items-center justify-between mb-2">
+          <div className="font-bold text-slate-900">Jouw logboek</div>
+          <button onClick={() => setShowAdd(true)} className="text-orange-600 flex items-center gap-1 text-xs font-semibold">
+            <Plus size={14} /> Nieuw
+          </button>
+        </div>
         <div className="space-y-2">
           {logbook.map((l) => (
             <div key={l.id} className={`border rounded-lg p-2 text-sm ${logScoreColor(l.score)}`}>
@@ -4381,6 +4392,7 @@ function VoortgangScreen({ player, logbook, onUpdate }) {
           ))}
         </div>
       </div>
+      {showAdd && <AddLogModal onClose={() => setShowAdd(false)} onSave={(entry) => { onAddLog(entry); setShowAdd(false); }} />}
     </div>
   );
 }
