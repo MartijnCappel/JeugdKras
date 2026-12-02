@@ -1681,6 +1681,14 @@ export default function KrasApp() {
                 setDetailPlayerId(id);
                 setTab("spelers");
               }}
+              onOpenTraining={(id) => {
+                rememberScroll();
+                setReturnTo("home");
+                setDetailTrainingId(id);
+                markTrainingRead(id);
+                markTrainingSeen(id);
+                setTab("trainingen");
+              }}
             />
           )}
 
@@ -1888,7 +1896,7 @@ export default function KrasApp() {
               players={shownPlayers}
               users={usersT}
               currentUser={currentUser}
-              onBack={() => setDetailTrainingId(null)}
+              onBack={() => { setDetailTrainingId(null); if (returnTo) { setTab(returnTo); setReturnTo(null); } }}
               onSetAttendance={(playerId, status) => {
                 setTrainings((ts) =>
                   ts.map((t) => (t.id === detailTrainingId ? { ...t, attendance: { ...t.attendance, [playerId]: status } } : t))
@@ -2519,7 +2527,7 @@ function ScoreEmoji({ scale, v, title, size = "w-8 h-8 text-lg" }) {
   );
 }
 
-function HomeScreen({ user, role, players, trainings, users, onOpenPlayer }) {
+function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpenTraining }) {
   // Alleen trainingen waar de ingelogde persoon zelf bij is ingedeeld.
   const upcoming = trainings
     .filter((t) => isInvolvedInTraining(t, user.id, players))
@@ -2543,7 +2551,7 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer }) {
         <div className="space-y-2">
           {upcoming.length === 0 && <div className="text-sm text-stone-400">Je bent bij geen enkele training ingedeeld.</div>}
           {upcoming.map((t) => (
-            <div key={t.id} className="bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-between">
+            <div key={t.id} onClick={role !== "speler" ? () => onOpenTraining(t.id) : undefined} className={`bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-between ${role !== "speler" ? "cursor-pointer" : ""}`}>
               <div>
                 <div className="font-semibold text-sm text-slate-900">{t.name}</div>
                 <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}</div>
