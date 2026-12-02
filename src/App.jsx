@@ -2082,7 +2082,7 @@ export default function KrasApp() {
                 setTrainings((ts) =>
                   ts.map((t) => (t.id === trainingId ? { ...t, attendance: { ...t.attendance, [myPlayer.id]: status } } : t))
                 );
-                flash(status === "aanwezig" ? "Je bent aangemeld" : "Je bent afgemeld");
+                flash(status === "aanwezig" ? "Je bent aangemeld" : status === "afwezig" ? "Je bent afgemeld" : "Je keuze is ingetrokken");
               }}
               onSendTrainingMessage={(trainingId, text) => {
                 setTrainings((ts) =>
@@ -4208,10 +4208,10 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
                   }`}>{status}</span>
                 ) : (
                   <div className="flex gap-1">
-                    <button onClick={() => onSetAttendance(p.id, "aanwezig")} className={`p-1.5 rounded-lg ${status === "aanwezig" ? "bg-emerald-500 text-white" : "bg-stone-100 text-stone-400"}`}>
+                    <button onClick={() => onSetAttendance(p.id, status === "aanwezig" ? "onbekend" : "aanwezig")} className={`p-1.5 rounded-lg ${status === "aanwezig" ? "bg-emerald-500 text-white" : "bg-stone-100 text-stone-400"}`}>
                       <UserCheck size={15} />
                     </button>
-                    <button onClick={() => onSetAttendance(p.id, "afwezig")} className={`p-1.5 rounded-lg ${status === "afwezig" ? "bg-rose-500 text-white" : "bg-stone-100 text-stone-400"}`}>
+                    <button onClick={() => onSetAttendance(p.id, status === "afwezig" ? "onbekend" : "afwezig")} className={`p-1.5 rounded-lg ${status === "afwezig" ? "bg-rose-500 text-white" : "bg-stone-100 text-stone-400"}`}>
                       <UserX size={15} />
                     </button>
                   </div>
@@ -4438,13 +4438,13 @@ function SpelerEigenScreen({ player, trainings, users, currentUser, chatReadCoun
               ) : (
                 <div className="flex gap-2 mb-2">
                   <button
-                    onClick={() => onSetOwnAttendance(t.id, "aanwezig")}
+                    onClick={() => onSetOwnAttendance(t.id, status === "aanwezig" ? "onbekend" : "aanwezig")}
                     className={`flex-1 text-xs font-semibold py-1.5 rounded-lg ${status === "aanwezig" ? "bg-emerald-600 text-white" : "bg-stone-100 text-stone-500"}`}
                   >
                     Ja, ik ben aanwezig
                   </button>
                   <button
-                    onClick={() => onSetOwnAttendance(t.id, "afwezig")}
+                    onClick={() => onSetOwnAttendance(t.id, status === "afwezig" ? "onbekend" : "afwezig")}
                     className={`flex-1 text-xs font-semibold py-1.5 rounded-lg ${status === "afwezig" ? "bg-rose-500 text-white" : "bg-stone-100 text-stone-500"}`}
                   >
                     Ik ben afwezig
