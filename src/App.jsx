@@ -4088,7 +4088,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
       </div>
 
       {isInvolved ? (
-        <TrainingChat training={training} users={usersT} currentUser={currentUser} onSend={onSendMessage} />
+        <TrainingChat training={training} users={users} currentUser={currentUser} onSend={onSendMessage} />
       ) : (
         <div className="text-xs text-stone-400 text-center mt-4">Alleen betrokkenen bij deze training zien het gesprek erover.</div>
       )}
@@ -4332,7 +4332,7 @@ function SpelerEigenScreen({ player, trainings, users, currentUser, chatReadCoun
                 </button>
               </div>
               {openChatFor === t.id && (
-                <TrainingChat training={t} users={usersT} currentUser={currentUser} onSend={(text) => onSendTrainingMessage(t.id, text)} />
+                <TrainingChat training={t} users={users} currentUser={currentUser} onSend={(text) => onSendTrainingMessage(t.id, text)} />
               )}
             </div>
           );
