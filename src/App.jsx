@@ -1779,6 +1779,7 @@ export default function KrasApp() {
                 setDetailTrainingId(null);
                 flash("Training verwijderd");
               }}
+              seriesStart={(() => { const b = trainings.find((t) => t.id === detailTrainingId); return b?.seriesId ? trainings.filter((t) => t.seriesId === b.seriesId).map((t) => t.date).sort()[0] : null; })()}
               onDeleteSeries={() => {
                 const base = trainings.find((t) => t.id === detailTrainingId);
                 setTrainings((ts) => ts.filter((t) => (base?.seriesId ? t.seriesId !== base.seriesId : t.id !== detailTrainingId)));
@@ -1792,13 +1793,19 @@ export default function KrasApp() {
               }}
               onUpdateTraining={(changes, scope) => {
                 const base = trainings.find((t) => t.id === detailTrainingId);
+                const seriesFirst = base?.seriesId ? trainings.filter((t) => t.seriesId === base.seriesId).map((t) => t.date).sort()[0] : null;
                 setTrainings((ts) =>
                   ts.map((t) => {
                     const inScope = scope === "series" && base.seriesId ? t.seriesId === base.seriesId : t.id === detailTrainingId;
                     if (!inScope) return t;
                     if (scope === "series") {
                       const { date, ...rest } = changes;
-                      return { ...t, ...rest };
+                      let nd = t.date;
+                      if (date && seriesFirst && date !== seriesFirst) {
+                        const shift = Math.round((new Date(date + "T12:00:00") - new Date(seriesFirst + "T12:00:00")) / 86400000);
+                        const d = new Date(t.date + "T12:00:00"); d.setDate(d.getDate() + shift); nd = toISODateLocal(d);
+                      }
+                      return { ...t, ...rest, date: nd };
                     }
                     return { ...t, ...changes };
                   })
@@ -3982,7 +3989,7 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCrea
   );
 }
 
-function TrainingDetailScreen({ training, players, users, currentUser, onBack, onSetAttendance, onDelete, onDeleteSeries, onSendMessage, onUpdateTraining, onCancelTraining }) {
+function TrainingDetailScreen({ training, players, users, currentUser, onBack, onSetAttendance, onDelete, onDeleteSeries, seriesStart, onSendMessage, onUpdateTraining, onCancelTraining }) {
   const [showEdit, setShowEdit] = useState(false);
   const [editScope, setEditScope] = useState("instance");
   const [showCancel, setShowCancel] = useState(false);
@@ -4074,6 +4081,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
           players={players}
           staffUsers={staffUsers}
           scope={editScope}
+          seriesStart={seriesStart}
           onClose={() => setShowEdit(false)}
           onSave={(changes) => { onUpdateTraining(changes, editScope); setShowEdit(false); }}
           onDeleteSeries={() => { setShowEdit(false); onDeleteSeries(); }}
@@ -4090,8 +4098,8 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
   );
 }
 
-function EditTrainingModal({ training, players, staffUsers, scope, onClose, onSave, onDeleteSeries }) {
-  const [form, setForm] = useState({ name: training.name, type: training.type, location: training.location || TRAINING_LOCATION_OPTIONS[0], date: training.date, time: training.time, duration: training.duration, notes: training.notes || "" });
+function EditTrainingModal({ training, players, staffUsers, scope, seriesStart, onClose, onSave, onDeleteSeries }) {
+  const [form, setForm] = useState({ name: training.name, type: training.type, location: training.location || TRAINING_LOCATION_OPTIONS[0], date: scope === "series" && seriesStart ? seriesStart : training.date, time: training.time, duration: training.duration, notes: training.notes || "" });
   const [selected, setSelected] = useState(training.playerIds);
   const [selectedTrainers, setSelectedTrainers] = useState(training.trainerIds);
 
@@ -4099,7 +4107,7 @@ function EditTrainingModal({ training, players, staffUsers, scope, onClose, onSa
     <div className="fixed inset-0 bg-black/40 flex items-end lg:items-center justify-center z-50" onClick={onClose}>
       <div className="bg-white rounded-t-2xl lg:rounded-2xl p-4 w-full max-w-md max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="font-bold text-slate-900 mb-1">{scope === "series" ? "Hele serie bewerken" : "Training bewerken"}</div>
-        {scope === "series" && <div className="text-xs text-stone-400 mb-3">De datum van elke training in de reeks blijft ongewijzigd.</div>}
+        {scope === "series" && <div className="text-xs text-stone-400 mb-3">Het datumveld is de startdatum van de serie. Wijzig je die, dan schuiven alle trainingen in de serie even veel dagen op.</div>}
 
         <input className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Naam" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <div className="flex gap-2 mb-2">
@@ -4113,8 +4121,7 @@ function EditTrainingModal({ training, players, staffUsers, scope, onClose, onSa
         <div className="flex gap-2 mb-2">
           <input
             type="date"
-            disabled={scope === "series"}
-            className="flex-1 border border-stone-300 rounded-lg px-3 py-2 text-sm disabled:bg-stone-100 disabled:text-stone-400"
+            className="flex-1 border border-stone-300 rounded-lg px-3 py-2 text-sm"
             value={form.date}
             onChange={(e) => setForm({ ...form, date: e.target.value })}
           />
