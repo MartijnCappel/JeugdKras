@@ -4135,6 +4135,7 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCrea
 function TrainingDetailScreen({ training, players, users, currentUser, onBack, onSetAttendance, onDelete, onDeleteSeries, seriesStart, onSendMessage, onUpdateTraining, onCancelTraining }) {
   const [showEdit, setShowEdit] = useState(false);
   const [editScope, setEditScope] = useState("instance");
+  const [showAttendance, setShowAttendance] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const parts = training.playerIds.map((id) => players.find((p) => p.id === id)).filter(Boolean);
   const trainerUsers = training.trainerIds.map((id) => users.find((u) => u.id === id)).filter(Boolean);
@@ -4181,7 +4182,16 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
       </div>
 
       <div className="bg-white rounded-xl p-4 border border-stone-200">
-        <div className="font-bold text-slate-900 mb-2 text-sm">Aanwezigheid registreren</div>
+        <button onClick={() => setShowAttendance((v) => !v)} className="w-full flex items-center justify-between text-left">
+          <span className="font-bold text-slate-900 text-sm">Aanwezigheid</span>
+          <span className="text-xs font-semibold text-orange-600">{showAttendance ? "Inklappen ▴" : "Uitklappen ▾"}</span>
+        </button>
+        <div className="grid grid-cols-3 gap-2 text-center my-2">
+          <div className="bg-emerald-50 rounded-lg py-2"><div className="text-lg font-bold text-emerald-700">{counts.aanwezig}</div><div className="text-[10px] uppercase text-emerald-700">aanwezig</div></div>
+          <div className="bg-rose-50 rounded-lg py-2"><div className="text-lg font-bold text-rose-700">{counts.afwezig}</div><div className="text-[10px] uppercase text-rose-700">afwezig</div></div>
+          <div className="bg-stone-100 rounded-lg py-2"><div className="text-lg font-bold text-stone-600">{counts.onbekend}</div><div className="text-[10px] uppercase text-stone-500">onbekend</div></div>
+        </div>
+        {showAttendance && <>
         {isPastTraining(training) && (
           <div className="text-xs text-stone-400 mb-2">Deze training is al geweest — aanwezigheid kan niet meer aangepast worden.</div>
         )}
@@ -4210,6 +4220,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
             );
           })}
         </div>
+        </>}
       </div>
 
       {isInvolved ? (
