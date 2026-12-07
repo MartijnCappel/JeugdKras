@@ -3430,7 +3430,7 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
       </button>
       {dtab !== "algemeen" && <div className="text-lg font-bold text-slate-900 mb-2">{player.name}</div>}
       <div className="flex gap-1 mb-4 bg-stone-100 rounded-xl p-1">
-        {[["algemeen", "Algemeen"], ["programma", "Programma"], ...(canSeeTvs ? [["tvs", "TVS"]] : []), ["team", "Team"]].map(([k, l]) => (
+        {[["algemeen", "Algemeen"], ["programma", "Programma"], ["tvs", "TVS"], ["team", "Team"]].map(([k, l]) => (
           <button key={k} onClick={() => setDtab(k)} className={`flex-1 text-xs font-semibold py-2 rounded-lg ${dtab === k ? "bg-white text-orange-700 shadow-sm" : "text-stone-500"}`}>{l}</button>
         ))}
       </div>
@@ -3544,7 +3544,7 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
       </>
       )}
 
-      { dtab === "tvs" && canSeeTvs && (
+      { dtab === "tvs" && (
       <>
       {canSeeTvs && (
         <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
@@ -3627,6 +3627,51 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
           </div>
         </div>
       )}
+
+      <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
+        <div className="flex items-center justify-between mb-2">
+          <div className="font-bold text-slate-900 text-sm">Logboek</div>
+          <button onClick={() => setShowAddLog(true)} className="text-orange-600 flex items-center gap-1 text-xs font-semibold">
+            <Plus size={14} /> Nieuw
+          </button>
+        </div>
+        <div className="space-y-2">
+          {logbook.map((l) => (
+            <div key={l.id} className={`border rounded-lg p-2 text-sm ${logScoreColor(l.score)}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-semibold">{l.title}</div>
+                {l.score && <ScoreEmoji scale={TRAINING_FEEL_SCALE} v={l.score} size="w-8 h-8 text-lg shrink-0" />}
+              </div>
+              {l.note && <div className="text-xs opacity-80 whitespace-pre-line">{l.note}</div>}
+              <div className="text-[10px] opacity-70 mt-1 uppercase tracking-wide">{l.type}{l.staffOnly ? " · alleen staf" : ""}</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] opacity-70">{l.date} · {l.author}</div>
+                {canDeleteLog && confirmDeleteLogId !== l.id && (
+                  <button onClick={() => setConfirmDeleteLogId(l.id)} className="opacity-60 p-1" aria-label="Logregel verwijderen">
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+              {canDeleteLog && confirmDeleteLogId === l.id && (
+                <div className="flex items-center justify-between gap-2 mt-1 pt-2 border-t border-black/10">
+                  <span className="text-xs font-semibold">Deze logregel verwijderen?</span>
+                  <div className="flex gap-1.5">
+                    <button onClick={() => setConfirmDeleteLogId(null)} className="text-xs font-semibold px-2.5 py-1 rounded-md bg-white/70 text-stone-700">
+                      Nee
+                    </button>
+                    <button
+                      onClick={() => { onDeleteLog(l.id); setConfirmDeleteLogId(null); }}
+                      className="text-xs font-semibold px-2.5 py-1 rounded-md bg-rose-600 text-white"
+                    >
+                      Ja, verwijder
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
 
       </>
       )}
@@ -3723,51 +3768,6 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
             </>
           );
         })()}
-      </div>
-
-      <div className="bg-white rounded-xl p-4 border border-stone-200">
-        <div className="flex items-center justify-between mb-2">
-          <div className="font-bold text-slate-900 text-sm">Logboek</div>
-          <button onClick={() => setShowAddLog(true)} className="text-orange-600 flex items-center gap-1 text-xs font-semibold">
-            <Plus size={14} /> Nieuw
-          </button>
-        </div>
-        <div className="space-y-2">
-          {logbook.map((l) => (
-            <div key={l.id} className={`border rounded-lg p-2 text-sm ${logScoreColor(l.score)}`}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-semibold">{l.title}</div>
-                {l.score && <ScoreEmoji scale={TRAINING_FEEL_SCALE} v={l.score} size="w-8 h-8 text-lg shrink-0" />}
-              </div>
-              {l.note && <div className="text-xs opacity-80 whitespace-pre-line">{l.note}</div>}
-              <div className="text-[10px] opacity-70 mt-1 uppercase tracking-wide">{l.type}{l.staffOnly ? " · alleen staf" : ""}</div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[10px] opacity-70">{l.date} · {l.author}</div>
-                {canDeleteLog && confirmDeleteLogId !== l.id && (
-                  <button onClick={() => setConfirmDeleteLogId(l.id)} className="opacity-60 p-1" aria-label="Logregel verwijderen">
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </div>
-              {canDeleteLog && confirmDeleteLogId === l.id && (
-                <div className="flex items-center justify-between gap-2 mt-1 pt-2 border-t border-black/10">
-                  <span className="text-xs font-semibold">Deze logregel verwijderen?</span>
-                  <div className="flex gap-1.5">
-                    <button onClick={() => setConfirmDeleteLogId(null)} className="text-xs font-semibold px-2.5 py-1 rounded-md bg-white/70 text-stone-700">
-                      Nee
-                    </button>
-                    <button
-                      onClick={() => { onDeleteLog(l.id); setConfirmDeleteLogId(null); }}
-                      className="text-xs font-semibold px-2.5 py-1 rounded-md bg-rose-600 text-white"
-                    >
-                      Ja, verwijder
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
       </div>
 
       </>
