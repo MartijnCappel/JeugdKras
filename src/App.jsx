@@ -2086,6 +2086,10 @@ export default function KrasApp() {
             <SpelerEigenScreen
               player={players.find((p) => p.userId === currentUser.id)}
               trainings={trainings.filter((t) => t.playerIds.includes(players.find((p) => p.userId === currentUser.id)?.id))}
+              schemas={mySchemas}
+              seenSchemaIds={seenSchemaIds}
+              changedSchemaIds={changedSchemaIds}
+              onOpenSchema={(id) => { setTab("schemas"); setDetailSchemaId(id); markSchemaSeen(id); }}
               users={usersT}
               currentUser={currentUser}
               chatReadCounts={chatReadCounts}
@@ -4423,12 +4427,37 @@ function TrainingChat({ training, users, currentUser, onSend }) {
 // Speler: eigen schema (training week) + attendance
 // ---------------------------------------------------------------------------
 
-function SpelerEigenScreen({ player, trainings, users, currentUser, chatReadCounts, seenTrainingIds = {}, changedTrainingIds = new Set(), onOpenChat, onSetOwnAttendance, onSendTrainingMessage, onLogTraining }) {
+function SpelerEigenScreen({ player, trainings, schemas = [], seenSchemaIds = [], changedSchemaIds = new Set(), onOpenSchema, users, currentUser, chatReadCounts, seenTrainingIds = {}, changedTrainingIds = new Set(), onOpenChat, onSetOwnAttendance, onSendTrainingMessage, onLogTraining }) {
   const [openChatFor, setOpenChatFor] = useState(null);
   const [logForTraining, setLogForTraining] = useState(null);
+  const [showAllSchemas, setShowAllSchemas] = useState(false);
   const sorted = trainings.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const newestFirst = schemas.slice().reverse();
+  const shownSchemas = showAllSchemas ? newestFirst : newestFirst.slice(0, 6);
   return (
     <div className="p-4">
+      {schemas.length > 0 && (
+        <div className="mb-5">
+          <div className="font-bold text-slate-900 mb-2">Jouw schema's</div>
+          <div className="grid grid-cols-3 gap-2">
+            {shownSchemas.map((sc) => {
+              const Icon = SCHEMA_TYPE_ICON[sc.type] || ClipboardList;
+              const unread = !seenSchemaIds.includes(sc.id) || changedSchemaIds.has(sc.id);
+              return (
+                <button key={sc.id} onClick={() => onOpenSchema(sc.id)} title={sc.name} aria-label={sc.name} className="relative bg-white rounded-xl border border-stone-200 py-4 flex items-center justify-center text-orange-700">
+                  {unread && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
+                  <Icon size={28} />
+                </button>
+              );
+            })}
+          </div>
+          {newestFirst.length > 6 && (
+            <button onClick={() => setShowAllSchemas((v) => !v)} className="mt-2 text-xs font-semibold text-orange-600">
+              {showAllSchemas ? "Minder tonen ▴" : `Alle schema's tonen (${newestFirst.length}) ▾`}
+            </button>
+          )}
+        </div>
+      )}
       <div className="font-bold text-slate-900 mb-3">Jouw trainingen</div>
       <div className="space-y-2">
         {sorted.map((t) => {
