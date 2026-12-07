@@ -3400,6 +3400,7 @@ function NextSeasonCard({ player, teams = [], data, onSave }) {
 
 function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPassword, onSaveProfile, nextSeason, onSaveNextSeason, teams = [], onToggleTeam, onAddTeam, logbook, trainings, canEdit, viewerRole, onBack, onAddLog, onToggleCoach, onTogglePosition, onUpdateCondition, onToggleModule, onUpdateTvs, onDeleteLog }) {
   const [showAddLog, setShowAddLog] = useState(false);
+  const [dtab, setDtab] = useState("algemeen");
   const [showAllTrainings, setShowAllTrainings] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
   const [confirmDeleteLogId, setConfirmDeleteLogId] = useState(null);
@@ -3427,7 +3428,15 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
       <button onClick={onBack} className="flex items-center gap-1 text-sm text-stone-500 mb-3">
         <ArrowLeft size={16} /> Terug
       </button>
+      {dtab !== "algemeen" && <div className="text-lg font-bold text-slate-900 mb-2">{player.name}</div>}
+      <div className="flex gap-1 mb-4 bg-stone-100 rounded-xl p-1">
+        {[["algemeen", "Algemeen"], ["programma", "Programma"], ...(canSeeTvs ? [["tvs", "TVS"]] : []), ["team", "Team"]].map(([k, l]) => (
+          <button key={k} onClick={() => setDtab(k)} className={`flex-1 text-xs font-semibold py-2 rounded-lg ${dtab === k ? "bg-white text-orange-700 shadow-sm" : "text-stone-500"}`}>{l}</button>
+        ))}
+      </div>
 
+      { dtab === "algemeen" && (
+      <>
       <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
         <div className="flex items-center justify-between mb-1">
           <div className="text-xl font-bold text-slate-900">{player.name}</div>
@@ -3486,51 +3495,6 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
           )}
         </div>
 
-        <div className="mb-3">
-          <div className="text-[10px] uppercase font-semibold text-stone-400 mb-1">Team(s)</div>
-          {canEditTeams ? (
-            <>
-              <div className="flex flex-wrap gap-1.5 mb-2">
-                {teams.map((t) => {
-                  const active = playerTeams.includes(t);
-                  return (
-                    <button
-                      key={t}
-                      onClick={() => onToggleTeam(t)}
-                      className={`text-[10px] uppercase font-semibold px-2 py-1 rounded-full border ${
-                        active ? "bg-slate-800 text-white border-slate-800" : "bg-white text-stone-500 border-stone-300"
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex gap-2">
-                <input
-                  className="flex-1 min-w-0 border border-stone-300 rounded-lg px-3 py-1.5 text-sm bg-white"
-                  placeholder="Nieuw team toevoegen"
-                  value={newTeam}
-                  onChange={(e) => setNewTeam(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && newTeam.trim()) { onAddTeam(newTeam); setNewTeam(""); } }}
-                />
-                <button
-                  onClick={() => { if (newTeam.trim()) { onAddTeam(newTeam); setNewTeam(""); } }}
-                  className={`shrink-0 text-xs font-semibold px-3 rounded-lg ${newTeam.trim() ? "bg-orange-600 text-white" : "bg-stone-100 text-stone-400"}`}
-                >
-                  Toevoegen
-                </button>
-              </div>
-            </>
-          ) : playerTeams.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5">
-              {playerTeams.map((t) => <span key={t} className="text-[10px] uppercase font-semibold px-2 py-1 rounded-full bg-slate-800 text-white">{t}</span>)}
-            </div>
-          ) : (
-            <div className="text-xs text-stone-400">Nog niet in een team.</div>
-          )}
-        </div>
-
         <div className="space-y-3">
           <SmileyScale title="Mood" scale={MOOD_SCALE} value={player.mood} readOnly />
           <SmileyScale title="Vermoeidheid" scale={FATIGUE_SCALE} value={player.fatigue} readOnly />
@@ -3577,6 +3541,11 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
         )}
       </div>
 
+      </>
+      )}
+
+      { dtab === "tvs" && canSeeTvs && (
+      <>
       {canSeeTvs && (
         <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
           <div className="font-bold text-slate-900 mb-3 text-sm">Talent Volg Systeem</div>
@@ -3659,6 +3628,11 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
         </div>
       )}
 
+      </>
+      )}
+
+      { dtab === "programma" && (
+      <>
       <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
         <div className="font-bold text-slate-900 mb-2 text-sm">Modules</div>
         <div className="flex flex-wrap gap-1.5">
@@ -3796,8 +3770,64 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
         </div>
       </div>
 
+      </>
+      )}
+
+      {dtab === "team" && (
+      <>
+      <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
+        <div className="font-bold text-slate-900 mb-2 text-sm">Dit seizoen</div>
+        <div className="mb-3">
+          <div className="text-[10px] uppercase font-semibold text-stone-400 mb-1">Team(s)</div>
+          {canEditTeams ? (
+            <>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {teams.map((t) => {
+                  const active = playerTeams.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      onClick={() => onToggleTeam(t)}
+                      className={`text-[10px] uppercase font-semibold px-2 py-1 rounded-full border ${
+                        active ? "bg-slate-800 text-white border-slate-800" : "bg-white text-stone-500 border-stone-300"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  className="flex-1 min-w-0 border border-stone-300 rounded-lg px-3 py-1.5 text-sm bg-white"
+                  placeholder="Nieuw team toevoegen"
+                  value={newTeam}
+                  onChange={(e) => setNewTeam(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && newTeam.trim()) { onAddTeam(newTeam); setNewTeam(""); } }}
+                />
+                <button
+                  onClick={() => { if (newTeam.trim()) { onAddTeam(newTeam); setNewTeam(""); } }}
+                  className={`shrink-0 text-xs font-semibold px-3 rounded-lg ${newTeam.trim() ? "bg-orange-600 text-white" : "bg-stone-100 text-stone-400"}`}
+                >
+                  Toevoegen
+                </button>
+              </div>
+            </>
+          ) : playerTeams.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {playerTeams.map((t) => <span key={t} className="text-[10px] uppercase font-semibold px-2 py-1 rounded-full bg-slate-800 text-white">{t}</span>)}
+            </div>
+          ) : (
+            <div className="text-xs text-stone-400">Nog niet in een team.</div>
+          )}
+        </div>
+
+      </div>
       {(viewerRole === "coordinator" || ((viewerRole === "trainer" || viewerRole === "begeleider") && (player.coachIds || []).includes(viewerId))) && (
         <NextSeasonCard key={player.id + (nextSeason ? "+" : "-")} player={player} teams={teams} data={nextSeason} onSave={onSaveNextSeason} />
+      )}
+
+      </>
       )}
 
       {showAddLog && (
