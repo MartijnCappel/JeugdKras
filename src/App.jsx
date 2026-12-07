@@ -746,7 +746,7 @@ export default function KrasApp() {
       teams: (r.player_teams || []).map((x) => x.teams && x.teams.name).filter(Boolean),
       coachIds: (r.player_coaches || []).map((x) => x.staff_id),
       mood: r.mood, fatigue: r.fatigue, physicalCondition: r.physical_condition,
-      modules: r.modules || [], weekProgram: r.week_program || [], tvs: r.tvs || {},
+      modules: r.modules || [], weekProgram: r.week_program || [], tvs: r.tvs || {}, scores: r.scores || {},
     }));
     playersRef.current = list;
     setPlayersState(list);
@@ -1269,6 +1269,7 @@ export default function KrasApp() {
       if (!same(p.modules || [], o.modules || [])) patch.modules = p.modules || [];
       if (!same(p.weekProgram || [], o.weekProgram || [])) patch.week_program = p.weekProgram || [];
       if (!same(p.tvs || {}, o.tvs || {})) patch.tvs = p.tvs || {};
+      if (!same(p.scores || {}, o.scores || {})) patch.scores = p.scores || {};
       if (Object.keys(patch).length) {
         const { error } = await supabase.from("players").update(patch).eq("id", p.id);
         if (error) { flash("Opslaan mislukt: " + error.message); failed = true; }
@@ -1853,6 +1854,14 @@ export default function KrasApp() {
               onDeleteLog={(logId) => {
                 setLogbook((lb) => lb.filter((l) => l.id !== logId));
                 flash("Logregel verwijderd");
+              }}
+              onSetScore={(key, value) => {
+                setPlayers((ps) => ps.map((p) => {
+                  if (p.id !== detailPlayerId) return p;
+                  const sc = { ...(p.scores || {}) };
+                  if (value == null) delete sc[key]; else sc[key] = value;
+                  return { ...p, scores: sc };
+                }));
               }}
               onUpdateTvs={(changes) => {
                 setPlayers((ps) => ps.map((p) => (p.id === detailPlayerId ? { ...p, tvs: { ...(p.tvs || {}), ...changes } } : p)));
@@ -3339,6 +3348,160 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
 }
 
 // Blokje "Volgend seizoen": alleen voor de coordinator en de gekoppelde trainer of begeleider.
+// ---------------------------------------------------------------------------
+// Score-pijlers (1-5 per onderdeel)
+// ---------------------------------------------------------------------------
+const SCORE_PILLARS = [
+  { key: "tech", title: "1. Techniek", sub: "Balvaardigheid & aanvallende techniek", items: [
+    ["vangen", "Vangen & Passen", "Balvastheid onder druk, tweezijdig passen, variatie (stuit-, pols-, sprongpass) en kijkgedrag vóór het passen."],
+    ["schot", "Schottechniek", "Variatie in worpvormen (sprongschot, steunworp, heupworp/onderhands, valworp), schotkracht en plaatsing langs keeper en blok."],
+    ["een", "1-tegen-1 & Schijnbewegingen", "Balbescherming bij stuiten, overtuigende lichaamsschijnbewegingen en passeren over zowel de sterke als zwakke kant."],
+  ] },
+  { key: "tact", title: "2. Tactiek", sub: "Aanvallend spelinzicht & besluitvorming", items: [
+    ["zonderbal", "Spel zonder bal", "Ruimte herkennen en creëren, diepte maken, juiste timing van vrijlopen/instarten en continu aanspeelbaar zijn."],
+    ["keuzes", "Keuzes maken", "De juiste afweging tussen zelf afronden, doorspelen in een overtal (2-tegen-1 / 3-tegen-2) of het tempo uit de aanval halen."],
+    ["samen", "Aanvallende samenwerking", "Uitvoeren van kleingroep-principes zoals kruisen, wissels en het vrijspelen van de cirkel of hoek."],
+    ["omsch", "Aanvallende omschakeling", "Direct omschakelen bij balverovering om de eerste en tweede golf op hoog tempo te lopen."],
+  ] },
+  { key: "fys", title: "3. Fysiek & Motoriek", sub: "Atletisch vermogen", items: [
+    ["explo", "Explosiviteit & Sprongkracht", "Startversnelling op de eerste meters, afzetkracht (eenbenig en tweebenig) en werpsnelheid vanuit de romp."],
+    ["wend", "Wendbaarheid & Coördinatie", "Snel kunnen afremmen en van richting veranderen, lichaamsbalans in de lucht en bij fysiek contact."],
+    ["uith", "Uithoudingsvermogen", "Herhaalde maximale sprints en acties uitvoeren zonder verlies van techniek of concentratie."],
+    ["romp", "Rompstabiliteit & Duelkracht", "Fysieke weerbaarheid in 1-op-1 duels (vastzetten en loskomen) en belastbaarheid bij neerkomen na een sprong."],
+  ] },
+  { key: "ment", title: "4. Mentaal & Sociaal-Emotioneel", sub: "Karakter & teamgedrag", items: [
+    ["coach", "Coachbaarheid & Mindset", "Openstaan voor feedback, aanwijzingen direct vertalen naar actie en intrinsieke drive om beter te worden."],
+    ["weer", "Weerbaarheid & Focus", "Omgaan met eigen fouten, scheidsrechterlijke beslissingen, fysieke weerstand en druk in de slotfase."],
+    ["comm", "Communicatie", "Duidelijk en opbouwend communiceren met medespelers voor en tijdens het spel."],
+    ["arb", "Arbeidsethos & Teamgerichtheid", "100% inzet leveren (ook bij minder opvallende taken), afspraken nakomen en teambelang vooropstellen."],
+  ] },
+  { key: "verd", title: "5. Verdediging", sub: "Individueel, team & positietaak", items: [
+    ["dekking", "Individuele dekkingstechniek", "Voetenwerk (schuifpassen, lage basishouding), 1-op-1 duels winnen (gecontroleerd vastzetten/uitstappen) en schoten blokken."],
+    ["org", "Samenwerking & Organisatie", "Strak overnemen en doorgeven van kruisende aanvallers en cirkel, rugdekking geven en luid aansturen van het middenblok."],
+    ["vomsch", "Verdedigende omschakeling", "Reactiesnelheid direct na balverlies: zo snel mogelijk terugzakken en de eerste en tweede golf van de tegenstander ontregelen."],
+    ["vpos", "Positiespecifieke dekkingstaak", "Uitvoering op de eigen verdedigingsplek: 1-positie (hoek) compact dekken en op het juiste moment uitstappen; 2-positie (half) ruimte tussen 1 en 3 bewaken; 3-positie (middenblok) fysiek domineren, afstandsschoten blokken en de verdediging leiden."],
+  ] },
+];
+const SCORE_POSITIONS = [
+  { key: "hoek", title: "Hoekspeler", sub: "Linker- & rechterhoek", match: ["hoek"], items: [
+    ["afr", "Afronding uit kleine hoek", "Hoek vergroten door ver naar binnen te springen, zweeffase benutten en variëren in worpvormen (korte/lange hoek, draaibal, lob)."],
+    ["golf", "Rendement in de 1e golf", "Explosieve start bij balverovering, diepte lopen en op maximale sprintsnelheid een lange pass controleren en afronden."],
+    ["een", "1-tegen-1 op de buitenpositie", "Passeren langs de zijlijn of binnendoor bij een uitstappende verdediger, en het tijdig vrijspelen van de naastgelegen opbouwer."],
+  ] },
+  { key: "opb", title: "Opbouwer", sub: "Linker-, midden- & rechteropbouwer", match: ["opbouw"], items: [
+    ["schot", "Schotdreiging tweede lijn", "Krachtig en geplaatst sprongschot over het blok, gecombineerd met variatie (heupworp/onderhands) en schieten uit volle beweging."],
+    ["verdeel", "Spelverdeling & Overtal", "Tempo van de aanval bepalen, de juiste keuze maken in 2-tegen-1 en 3-tegen-2 situaties en cirkel of hoek tijdig aanspelen."],
+    ["door", "Doorbraakkracht (1-tegen-1)", "Fysieke en technische dreiging op de ruimte tussen twee verdedigers om een overtreding, 7-meter of overtal te forceren."],
+  ] },
+  { key: "cir", title: "Cirkelloper", sub: "Cirkel", match: ["cirkel"], items: [
+    ["sperren", "Sperren & Vrijlopen", "Juiste timing en lichaamshoek bij het vastzetten van een verdediger, gevolgd door explosief wegvallen richting de vrijgekomen ruimte."],
+    ["vang", "Vangvaardigheid onder contact", "Éénhandig en tweehandig vangen van moeilijke passes met een verdediger in de rug en direct balvastheid bewaren."],
+    ["afr", "Afronding op de 6-meter", "Effectief afronden onder fysiek contact en uit balans, met beheersing van de valworp en variatie rond de keeper."],
+  ] },
+  { key: "keep", title: "Keeper", sub: "Doelman / doelvrouw", match: ["keeper"], items: [
+    ["pos", "Positionering & Hoekspel", "Juiste basispositie t.o.v. de bal, lijnen afdekken achter het blok en het gecontroleerd verkleinen van de hoek bij doorbraken en hoeken."],
+    ["reactie", "Reactie & Lichaamsbeheersing", "Explosieve afzet naar hoge en lage hoeken, lenigheid en direct balansherstel na een redding om de rebound onschadelijk te maken."],
+    ["analyse", "Schotanalyse & Timing", "Lezen van de schotvoorbereiding (heup-, schouder- en armstand van de schutter), geduld bewaren in plaats van te vroeg gokken."],
+    ["hervat", "Spelhervatting & Blokorganisatie", "Snelheid en zuiverheid van de lange pass in de eerste golf en het luid en duidelijk neerzetten van het middenblok."],
+  ] },
+];
+function scoreAvg(scores, keys) {
+  const v = keys.map((k) => scores[k]).filter((n) => typeof n === "number");
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+const fmtAvg = (a) => (a == null ? "–" : a.toFixed(1).replace(".", ","));
+function avgTone(a) {
+  if (a == null) return "bg-stone-100 text-stone-400";
+  if (a < 3) return "bg-rose-100 text-rose-700";
+  if (a < 3.5) return "bg-amber-100 text-amber-700";
+  return "bg-emerald-100 text-emerald-700";
+}
+
+function ScoreAccordion({ title, sub, avg, extra, open, onToggle, children, small = false }) {
+  return (
+    <div className={`bg-white border border-stone-200 ${small ? "rounded-lg" : "rounded-xl"} mb-2`}>
+      <button onClick={onToggle} className="w-full flex items-center gap-2 p-3 text-left">
+        <div className="flex-1 min-w-0">
+          <div className={`font-semibold text-slate-900 ${small ? "text-sm" : "text-sm"}`}>{title}{extra}</div>
+          {sub && <div className="text-[11px] text-stone-400">{sub}</div>}
+        </div>
+        <span className={`text-xs font-bold px-2 py-1 rounded-full ${avgTone(avg)}`}>{fmtAvg(avg)}</span>
+        <ChevronRightIcon size={16} className={`text-stone-300 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && <div className="px-3 pb-3">{children}</div>}
+    </div>
+  );
+}
+
+function ScoreItemRow({ label, hint, value, canEdit, onSet }) {
+  return (
+    <div className="py-2 border-t border-stone-100 first:border-t-0">
+      <div className="text-sm font-medium text-slate-800">{label}</div>
+      <div className="text-[11px] text-stone-400 mb-1.5">{hint}</div>
+      <div className="flex gap-1.5">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            disabled={!canEdit}
+            onClick={() => onSet(value === n ? null : n)}
+            className={`flex-1 py-1.5 rounded-lg border text-sm font-semibold ${value === n ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-500 border-stone-300"} ${!canEdit ? "opacity-60" : ""}`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ScoreTab({ player, canEdit, onSetScore }) {
+  const scores = player.scores || {};
+  const [openKeys, setOpenKeys] = useState({});
+  const toggle = (k) => setOpenKeys((o) => ({ ...o, [k]: !o[k] }));
+  const posKeys = (g) => g.items.map(([k]) => `pos.${g.key}.${k}`);
+  const allPosKeys = SCORE_POSITIONS.flatMap(posKeys);
+  const playerPos = (player.positions || []).map((p) => p.toLowerCase().replace(/\s/g, ""));
+  const isOwnPos = (g) => g.match.some((m) => playerPos.some((p) => p.includes(m)));
+  const allKeys = [...SCORE_PILLARS.flatMap((pl) => pl.items.map(([k]) => `${pl.key}.${k}`)), ...allPosKeys];
+  return (
+    <div>
+      {!canEdit && <div className="text-xs text-stone-400 mb-3">Alleen trainer en coördinator kunnen scores aanpassen.</div>}
+      <div className="bg-white rounded-xl border border-stone-200 p-3 mb-3 flex items-center justify-between">
+        <div className="text-sm font-semibold text-slate-900">Totaalgemiddelde</div>
+        <span className={`text-sm font-bold px-2.5 py-1 rounded-full ${avgTone(scoreAvg(scores, allKeys))}`}>{fmtAvg(scoreAvg(scores, allKeys))}</span>
+      </div>
+      {SCORE_PILLARS.map((pl) => {
+        const keys = pl.items.map(([k]) => `${pl.key}.${k}`);
+        return (
+          <ScoreAccordion key={pl.key} title={pl.title} sub={pl.sub} avg={scoreAvg(scores, keys)} open={!!openKeys[pl.key]} onToggle={() => toggle(pl.key)}>
+            {pl.items.map(([k, label, hint]) => (
+              <ScoreItemRow key={k} label={label} hint={hint} value={scores[`${pl.key}.${k}`]} canEdit={canEdit} onSet={(v) => onSetScore(`${pl.key}.${k}`, v)} />
+            ))}
+          </ScoreAccordion>
+        );
+      })}
+      <ScoreAccordion title="Positiespecifiek" sub="Aanvallende en vakspecifieke kerntaken" avg={scoreAvg(scores, allPosKeys)} open={!!openKeys.pos} onToggle={() => toggle("pos")}>
+        {SCORE_POSITIONS.slice().sort((a, b) => Number(isOwnPos(b)) - Number(isOwnPos(a))).map((g) => (
+          <ScoreAccordion
+            key={g.key}
+            small
+            title={g.title}
+            extra={isOwnPos(g) ? <span className="ml-2 text-[10px] uppercase font-semibold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded-full">positie speler</span> : null}
+            sub={g.sub}
+            avg={scoreAvg(scores, posKeys(g))}
+            open={!!openKeys["pos." + g.key]}
+            onToggle={() => toggle("pos." + g.key)}
+          >
+            {g.items.map(([k, label, hint]) => (
+              <ScoreItemRow key={k} label={label} hint={hint} value={scores[`pos.${g.key}.${k}`]} canEdit={canEdit} onSet={(v) => onSetScore(`pos.${g.key}.${k}`, v)} />
+            ))}
+          </ScoreAccordion>
+        ))}
+      </ScoreAccordion>
+    </div>
+  );
+}
+
 function NextSeasonCard({ player, teams = [], data, onSave }) {
   const initial = data || { currentTeam: (player.teams || [])[0] || "", status: "", flowTo: "", outflow: false, inflow: false, note: "" };
   const [f, setF] = useState(initial);
@@ -3398,7 +3561,7 @@ function NextSeasonCard({ player, teams = [], data, onSave }) {
   );
 }
 
-function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPassword, onSaveProfile, nextSeason, onSaveNextSeason, teams = [], onToggleTeam, onAddTeam, logbook, trainings, canEdit, viewerRole, onBack, onAddLog, onToggleCoach, onTogglePosition, onUpdateCondition, onToggleModule, onUpdateTvs, onDeleteLog }) {
+function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPassword, onSaveProfile, nextSeason, onSaveNextSeason, teams = [], onToggleTeam, onAddTeam, logbook, trainings, canEdit, viewerRole, onBack, onAddLog, onToggleCoach, onTogglePosition, onUpdateCondition, onToggleModule, onUpdateTvs, onSetScore, onDeleteLog }) {
   const [showAddLog, setShowAddLog] = useState(false);
   const [dtab, setDtab] = useState("algemeen");
   const [showAllTrainings, setShowAllTrainings] = useState(false);
@@ -3430,7 +3593,7 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
       </button>
       {dtab !== "algemeen" && <div className="text-lg font-bold text-slate-900 mb-2">{player.name}</div>}
       <div className="flex gap-1 mb-4 bg-stone-100 rounded-xl p-1">
-        {[["algemeen", "Algemeen"], ["programma", "Programma"], ["tvs", "TVS"], ["team", "Team"]].map(([k, l]) => (
+        {[["algemeen", "Algemeen"], ["programma", "Programma"], ["tvs", "TVS"], ...(canSeeTvs ? [["score", "Score"]] : []), ["team", "Team"]].map(([k, l]) => (
           <button key={k} onClick={() => setDtab(k)} className={`flex-1 text-xs font-semibold py-2 rounded-lg ${dtab === k ? "bg-white text-orange-700 shadow-sm" : "text-stone-500"}`}>{l}</button>
         ))}
       </div>
@@ -3771,6 +3934,10 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
       </div>
 
       </>
+      )}
+
+      {dtab === "score" && canSeeTvs && (
+        <ScoreTab player={player} canEdit={viewerRole === "trainer" || viewerRole === "coordinator"} onSetScore={onSetScore} />
       )}
 
       {dtab === "team" && (
