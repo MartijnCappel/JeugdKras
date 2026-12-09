@@ -3461,7 +3461,7 @@ function avgTone(a) {
   return "bg-emerald-100 text-emerald-700";
 }
 
-function ScoreAccordion({ title, sub, avg, extra, open, onToggle, children, small = false, hideAvg = false }) {
+function ScoreAccordion({ title, sub, avg, extra, open, onToggle, children, small = false, hideAvg = false, accent = false }) {
   return (
     <div className={`bg-white border border-stone-200 ${small ? "rounded-lg" : "rounded-xl"} mb-2`}>
       <button onClick={onToggle} className="w-full flex items-center gap-2 p-3 text-left">
@@ -3470,7 +3470,7 @@ function ScoreAccordion({ title, sub, avg, extra, open, onToggle, children, smal
           {sub && <div className="text-[11px] text-stone-400">{sub}</div>}
         </div>
         {!hideAvg && <span className={`text-xs font-bold px-2 py-1 rounded-full ${avgTone(avg)}`}>{fmtAvg(avg)}</span>}
-        <ChevronRightIcon size={16} className={`text-stone-300 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
+        <ChevronRightIcon size={16} className={`${accent ? "text-orange-500" : "text-stone-300"} shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
       </button>
       {open && <div className="px-3 pb-3">{children}</div>}
     </div>
@@ -3649,14 +3649,14 @@ function GrowScreen({ player, onUpdateGoals }) {
   return (
     <div className="p-4 space-y-4">
       <div className="bg-white rounded-xl border border-stone-200 p-4">
-        <div className="font-bold text-slate-900 mb-2">GROW</div>
-        <div className="text-sm text-slate-700">{GROW_INTRO_FIRST}</div>
+        <div className="font-bold text-slate-900 mb-1">GROW</div>
         {introOpen && (
-          <div className="mt-2 space-y-2 text-sm text-slate-700">
+          <div className="mb-2 space-y-2 text-sm text-slate-700">
+            <p>{GROW_INTRO_FIRST}</p>
             {GROW_INTRO_REST.map((t, i) => (GROW_HEADINGS.includes(t) ? <div key={i} className="font-bold text-slate-900 pt-1">{t}</div> : <p key={i}>{t}</p>))}
           </div>
         )}
-        <button onClick={() => setIntroOpen((v) => !v)} className="mt-2 text-xs font-semibold text-orange-600">{introOpen ? "Inklappen ▴" : "Lees meer ▾"}</button>
+        <button onClick={() => setIntroOpen((v) => !v)} className="text-xs font-semibold text-orange-600">{introOpen ? "Inklappen ▴" : "Lees meer ▾"}</button>
       </div>
 
       <div className="bg-white rounded-xl border border-stone-200">
@@ -3665,18 +3665,18 @@ function GrowScreen({ player, onUpdateGoals }) {
             <span className="block font-bold text-slate-900">De Complete Handballer</span>
             <span className="block text-[11px] font-normal text-stone-400">Hieronder staan de onderdelen waaraan de Top Handballer in Europa moet voldoen</span>
           </span>
-          <ChevronRightIcon size={16} className={`text-stone-300 transition-transform ${modelOpen ? "rotate-90" : ""}`} />
+          <ChevronRightIcon size={16} className={`text-orange-500 transition-transform ${modelOpen ? "rotate-90" : ""}`} />
         </button>
         {modelOpen && (
           <div className="px-4 pb-4">
             {SCORE_PILLARS.map((pl) => (
-              <ScoreAccordion key={pl.key} small title={pl.title} sub={pl.sub} avg={undefined} hideAvg open={!!openKeys[pl.key]} onToggle={() => toggle(pl.key)}>
+              <ScoreAccordion key={pl.key} small title={pl.title} sub={pl.sub} avg={undefined} hideAvg accent open={!!openKeys[pl.key]} onToggle={() => toggle(pl.key)}>
                 <div className="flex flex-wrap gap-1.5">{pl.items.map(([k, label, hint]) => chip({ key: `${pl.key}.${k}`, label }))}</div>
               </ScoreAccordion>
             ))}
-            <ScoreAccordion small title="Positiespecifiek" sub="Aanvallende en vakspecifieke kerntaken" hideAvg open={!!openKeys.pos} onToggle={() => toggle("pos")}>
+            <ScoreAccordion small title="Positiespecifiek" sub="Aanvallende en vakspecifieke kerntaken" hideAvg accent open={!!openKeys.pos} onToggle={() => toggle("pos")}>
               {SCORE_POSITIONS.map((g) => (
-                <ScoreAccordion key={g.key} small title={g.title} sub={g.sub} hideAvg open={!!openKeys["pos." + g.key]} onToggle={() => toggle("pos." + g.key)}>
+                <ScoreAccordion key={g.key} small title={g.title} sub={g.sub} hideAvg accent open={!!openKeys["pos." + g.key]} onToggle={() => toggle("pos." + g.key)}>
                   <div className="flex flex-wrap gap-1.5">{g.items.map(([k, label]) => chip({ key: `pos.${g.key}.${k}`, label }))}</div>
                 </ScoreAccordion>
               ))}
