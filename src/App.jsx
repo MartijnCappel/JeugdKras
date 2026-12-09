@@ -2760,10 +2760,21 @@ function StafScreen({ users, players, onTogglePlayerCoach, onSaveProfile, tempPa
   const [openStaffId, setOpenStaffId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
+  const [teamFilter, setTeamFilter] = useState([]);
+  const [sortBy, setSortBy] = useState("naam");
   const sl = search.trim().toLowerCase();
+  const teamRank = (u) => {
+    const idx = (staffTeams[u.id] || []).map((t) => teams.indexOf(t)).filter((i) => i >= 0);
+    return idx.length ? Math.min(...idx) : 999;
+  };
   const staffUsers = users
     .filter((u) => isLinkableStaff(u))
-    .filter((u) => !sl || `${u.firstName} ${u.lastName} ${roleDisplay(u)} ${(staffTeams[u.id] || []).join(" ")}`.toLowerCase().includes(sl));
+    .filter((u) => teamFilter.length === 0 || teamFilter.some((t) => (staffTeams[u.id] || []).includes(t)))
+    .filter((u) => !sl || `${u.firstName} ${u.lastName} ${roleDisplay(u)} ${(staffTeams[u.id] || []).join(" ")}`.toLowerCase().includes(sl))
+    .sort((a, b) => {
+      const byName = `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`, "nl", { sensitivity: "base" });
+      return sortBy === "team" ? teamRank(a) - teamRank(b) || byName : byName;
+    });
 
   return (
     <div className="p-4">
@@ -2777,6 +2788,24 @@ function StafScreen({ users, players, onTogglePlayerCoach, onSaveProfile, tempPa
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 mb-2">
+        {teams.filter((t) => users.some((u) => (staffTeams[u.id] || []).includes(t))).map((t) => {
+          const on = teamFilter.includes(t);
+          return (
+            <button key={t} onClick={() => setTeamFilter((f) => (on ? f.filter((x) => x !== t) : [...f, t]))}
+              className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${on ? "bg-slate-800 text-white border-slate-800" : "bg-white text-stone-600 border-stone-300"}`}>
+              {t}
+            </button>
+          );
+        })}
+        {teamFilter.length > 0 && <button onClick={() => setTeamFilter([])} className="text-xs font-semibold text-orange-600 px-1">Wis filter</button>}
+      </div>
+      <div className="flex items-center gap-1 mb-3 text-xs">
+        <span className="text-stone-400 mr-1">Sorteer:</span>
+        {[["naam", "A–Z"], ["team", "Team"]].map(([k, l]) => (
+          <button key={k} onClick={() => setSortBy(k)} className={`font-semibold px-2.5 py-1 rounded-full border ${sortBy === k ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-300"}`}>{l}</button>
+        ))}
       </div>
       <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
         {staffUsers.length === 0 && <div className="text-sm text-stone-400">Niemand gevonden.</div>}
