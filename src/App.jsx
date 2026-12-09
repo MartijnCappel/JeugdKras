@@ -3583,7 +3583,8 @@ function GrowScreen({ player, onUpdateGoals }) {
   const [introOpen, setIntroOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [openKeys, setOpenKeys] = useState({});
-  const [selected, setSelected] = useState(null); // component key
+  const [selected, setSelected] = useState(null); // component waarvan de pop-up open staat
+  const [lastPicked, setLastPicked] = useState(null); // laatst aangeklikt component (voor het formulier)
   const [showForm, setShowForm] = useState(false);
   const [openGoal, setOpenGoal] = useState(null);
   const [pickRag, setPickRag] = useState(null);
@@ -3597,8 +3598,8 @@ function GrowScreen({ player, onUpdateGoals }) {
   const closed = goals.filter((g) => g.closed).slice().reverse();
 
   const chip = (c) => (
-    <button key={c.key} onClick={() => setSelected(selected === c.key ? null : c.key)}
-      className={`text-xs font-semibold px-2.5 py-1.5 rounded-full border text-left ${selected === c.key ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-300"}`}>
+    <button key={c.key} onClick={() => { setSelected(c.key); setLastPicked(c.key); }}
+      className={`text-xs font-semibold px-2.5 py-1.5 rounded-full border text-left ${lastPicked === c.key ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-300"}`}>
       {c.label}
     </button>
   );
@@ -3677,15 +3678,27 @@ function GrowScreen({ player, onUpdateGoals }) {
                 </ScoreAccordion>
               ))}
             </ScoreAccordion>
-            {sel && (
-              <div className="mt-2 bg-orange-50 border border-orange-200 rounded-lg p-3">
-                <div className="text-sm font-semibold text-orange-800">{sel.label}</div>
-                <div className="text-sm text-slate-700 mt-0.5">{sel.hint}</div>
-              </div>
-            )}
           </div>
         )}
       </div>
+
+      {sel && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setSelected(null)}>
+          <div className="bg-white w-full max-w-sm rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div>
+                <div className="text-[10px] uppercase font-semibold text-stone-400">{sel.group}</div>
+                <div className="font-bold text-slate-900">{sel.label}</div>
+              </div>
+              <button onClick={() => setSelected(null)} aria-label="Sluiten"><X size={18} /></button>
+            </div>
+            <div className="text-sm text-slate-700">{sel.hint}</div>
+            <button onClick={() => { setShowForm(true); setSelected(null); }} className="mt-4 w-full bg-orange-600 text-white text-sm font-semibold py-2 rounded-lg">
+              Leerdoel hierbij toevoegen
+            </button>
+          </div>
+        </div>
+      )}
 
       <button onClick={() => setShowForm(true)} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-1">
         <Plus size={16} /> Leerdoel toevoegen
@@ -3703,7 +3716,7 @@ function GrowScreen({ player, onUpdateGoals }) {
 
       {showForm && (
         <GrowGoalModal
-          initialKey={selected}
+          initialKey={lastPicked}
           onClose={() => setShowForm(false)}
           onSave={(g) => { save([...goals, { ...g, id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), rag: null, closed: false, createdAt: new Date().toISOString() }]); setShowForm(false); }}
         />
