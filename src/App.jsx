@@ -3661,7 +3661,10 @@ function GrowScreen({ player, onUpdateGoals }) {
 
       <div className="bg-white rounded-xl border border-stone-200">
         <button onClick={() => setModelOpen((v) => !v)} className="w-full flex items-center justify-between p-4 text-left">
-          <span className="font-bold text-slate-900">De Moderne Handballer</span>
+          <span>
+            <span className="block font-bold text-slate-900">De Complete Handballer</span>
+            <span className="block text-[11px] font-normal text-stone-400">Hieronder staan de onderdelen waaraan de Top Handballer in Europa moet voldoen</span>
+          </span>
           <ChevronRightIcon size={16} className={`text-stone-300 transition-transform ${modelOpen ? "rotate-90" : ""}`} />
         </button>
         {modelOpen && (
