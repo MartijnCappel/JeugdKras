@@ -801,7 +801,7 @@ export default function KrasApp() {
     if (error) { flash("Schema's laden mislukt: " + error.message); return; }
     const list = (data || []).map((r) => ({
       id: r.id, name: r.name, type: r.type, description: r.description || "", endDate: r.end_date || "",
-      specialistId: r.specialist_id,
+      specialistId: r.specialist_id, createdAt: r.created_at || "",
       playerIds: (r.schema_players || []).map((x) => x.player_id),
       staffIds: (r.schema_staff || []).map((x) => x.staff_id),
       items: (r.schema_items || []).slice().sort((a, b) => a.position - b.position).map((i) => ({
@@ -1991,7 +1991,7 @@ export default function KrasApp() {
               onFill={(id) => { rememberScroll(); setFillSchemaId(id); }}
               onOpen={(id) => { rememberScroll(); setDetailSchemaId(id); }}
               onCreate={(s) => {
-                setSchemas((ss) => [...ss, { ...s, id: newId("s"), specialistId: currentUser.id }]);
+                setSchemas((ss) => [...ss, { ...s, id: newId("s"), specialistId: currentUser.id, createdAt: new Date().toISOString() }]);
                 flash("Schema aangemaakt");
               }}
             />
@@ -2096,6 +2096,7 @@ export default function KrasApp() {
               player={players.find((p) => p.userId === currentUser.id)}
               trainings={trainings.filter((t) => t.playerIds.includes(players.find((p) => p.userId === currentUser.id)?.id))}
               schemas={mySchemas}
+              schemaLogs={logbook.filter((l) => l.schemaId && l.playerId === players.find((p) => p.userId === currentUser.id)?.id)}
               seenSchemaIds={seenSchemaIds}
               changedSchemaIds={changedSchemaIds}
               onOpenSchema={(id) => { setTab("schemas"); setDetailSchemaId(id); markSchemaSeen(id); }}
@@ -4658,12 +4659,17 @@ function TrainingChat({ training, users, currentUser, onSend }) {
 // Speler: eigen schema (training week) + attendance
 // ---------------------------------------------------------------------------
 
-function SpelerEigenScreen({ player, trainings, schemas = [], seenSchemaIds = [], changedSchemaIds = new Set(), onOpenSchema, users, currentUser, chatReadCounts, seenTrainingIds = {}, changedTrainingIds = new Set(), onOpenChat, onSetOwnAttendance, onSendTrainingMessage, onLogTraining }) {
+function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], seenSchemaIds = [], changedSchemaIds = new Set(), onOpenSchema, users, currentUser, chatReadCounts, seenTrainingIds = {}, changedTrainingIds = new Set(), onOpenChat, onSetOwnAttendance, onSendTrainingMessage, onLogTraining }) {
   const [openChatFor, setOpenChatFor] = useState(null);
   const [logForTraining, setLogForTraining] = useState(null);
   const [showAllSchemas, setShowAllSchemas] = useState(false);
   const sorted = trainings.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const newestFirst = schemas.slice().reverse();
+  // Recentst = laatste datum van aanmaken of loggen door de speler
+  const recency = (sc, i) => {
+    const dates = [(sc.createdAt || "").slice(0, 10), ...schemaLogs.filter((l) => l.schemaId === sc.id).map((l) => l.date || "")];
+    return dates.sort().pop() + "|" + String(i).padStart(5, "0");
+  };
+  const newestFirst = schemas.map((sc, i) => ({ sc, k: recency(sc, i) })).sort((a, b) => b.k.localeCompare(a.k)).map((x) => x.sc);
   const shownSchemas = showAllSchemas ? newestFirst : newestFirst.slice(0, 6);
   return (
     <div className="p-4">
@@ -4675,9 +4681,10 @@ function SpelerEigenScreen({ player, trainings, schemas = [], seenSchemaIds = []
               const Icon = SCHEMA_TYPE_ICON[sc.type] || ClipboardList;
               const unread = !seenSchemaIds.includes(sc.id) || changedSchemaIds.has(sc.id);
               return (
-                <button key={sc.id} onClick={() => onOpenSchema(sc.id)} title={sc.name} aria-label={sc.name} className="relative bg-white rounded-xl border border-stone-200 py-4 flex items-center justify-center text-orange-700">
+                <button key={sc.id} onClick={() => onOpenSchema(sc.id)} title={sc.name} aria-label={sc.name} className="relative bg-white rounded-xl border border-stone-200 py-3 px-1.5 flex flex-col items-center justify-start gap-1.5 text-orange-700">
                   {unread && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
-                  <Icon size={28} />
+                  <Icon size={26} />
+                  <span className="text-[11px] font-semibold leading-tight text-slate-800 text-center line-clamp-2 break-words w-full">{sc.name}</span>
                 </button>
               );
             })}
