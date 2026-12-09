@@ -4731,6 +4731,12 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
           );
         })}
       </div>
+      <div className="flex bg-stone-100 rounded-full p-1 mb-3">
+        {[[false, "Alleen deze week"], [true, `Alle trainingen (${sorted.length})`]].map(([all, l]) => (
+          <button key={String(all)} onClick={() => { setShowAllTrainings(all); if (all) setPickedDay(null); }}
+            className={`flex-1 text-xs font-semibold py-1.5 rounded-full ${showAllTrainings === all ? "bg-white text-orange-600 shadow-sm" : "text-stone-500"}`}>{l}</button>
+        ))}
+      </div>
       {pickedDay && (
         <div className="text-xs text-stone-500 mb-2">
           {new Date(pickedDay + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })}
@@ -4798,10 +4804,6 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
           );
         })}
       </div>
-      {!pickedDay && sorted.length > shownTrainings.length && !showAllTrainings && (
-        <button onClick={() => setShowAllTrainings(true)} className="mt-2 text-xs font-semibold text-orange-600">Alle trainingen tonen ({sorted.length}) ▾</button>
-      )}
-      {showAllTrainings && <button onClick={() => setShowAllTrainings(false)} className="mt-2 text-xs font-semibold text-orange-600">Alleen deze week ▴</button>}
 
       {logForTraining && (
         <TrainingLogModal
