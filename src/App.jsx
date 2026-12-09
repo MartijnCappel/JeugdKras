@@ -4663,12 +4663,21 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
   const [openChatFor, setOpenChatFor] = useState(null);
   const [logForTraining, setLogForTraining] = useState(null);
   const [showAllSchemas, setShowAllSchemas] = useState(false);
+  const [weekAnchor, setWeekAnchor] = useState(() => startOfWeek(new Date()));
+  const [pickedDay, setPickedDay] = useState(null);
+  const [showAllTrainings, setShowAllTrainings] = useState(false);
   const sorted = trainings.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   // Recentst = laatste datum van aanmaken of loggen door de speler
   const recency = (sc, i) => {
     const dates = [(sc.createdAt || "").slice(0, 10), ...schemaLogs.filter((l) => l.schemaId === sc.id).map((l) => l.date || "")];
     return dates.sort().pop() + "|" + String(i).padStart(5, "0");
   };
+  const weekDays = [...Array(7)].map((_, i) => { const d = new Date(weekAnchor); d.setDate(d.getDate() + i); return d; });
+  const weekISO = weekDays.map((d) => toISODateLocal(d));
+  const shownTrainings = showAllTrainings ? sorted : sorted.filter((t) => (pickedDay ? t.date === pickedDay : weekISO.includes(t.date)));
+  const first = weekDays[0], last = weekDays[6];
+  const monthOf = (d, withYear) => d.toLocaleDateString("nl-NL", withYear ? { month: "long", year: "numeric" } : { month: "long" });
+  const weekLabel = first.getFullYear() !== last.getFullYear() ? `${monthOf(first, true)} – ${monthOf(last, true)}` : first.getMonth() !== last.getMonth() ? `${monthOf(first)} – ${monthOf(last)} ${last.getFullYear()}` : monthOf(first, true);
   const newestFirst = schemas.map((sc, i) => ({ sc, k: recency(sc, i) })).sort((a, b) => b.k.localeCompare(a.k)).map((x) => x.sc);
   const shownSchemas = showAllSchemas ? newestFirst : newestFirst.slice(0, 6);
   return (
@@ -4697,8 +4706,40 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
         </div>
       )}
       <div className="font-bold text-slate-900 mb-3">Jouw trainingen</div>
+      <div className="flex items-center justify-between mb-3">
+        <button onClick={() => { setWeekAnchor((d) => { const nd = new Date(d); nd.setDate(nd.getDate() - 7); return nd; }); setPickedDay(null); }}><ChevronLeft size={18} /></button>
+        <div className="text-center">
+          <div className="text-sm font-bold text-slate-900 capitalize">{weekLabel}</div>
+          <button onClick={() => { setWeekAnchor(startOfWeek(new Date())); setPickedDay(null); }} className="text-[11px] font-semibold text-orange-600">Vandaag</button>
+        </div>
+        <button onClick={() => { setWeekAnchor((d) => { const nd = new Date(d); nd.setDate(nd.getDate() + 7); return nd; }); setPickedDay(null); }}><ChevronRight size={18} /></button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 mb-4">
+        {weekDays.map((d) => {
+          const iso = toISODateLocal(d);
+          const n = sorted.filter((t) => t.date === iso).length;
+          const isToday = iso === toISODateLocal(new Date());
+          return (
+            <button key={iso} onClick={() => { setPickedDay(pickedDay === iso ? null : iso); setShowAllTrainings(false); }}
+              className={`text-center rounded-lg py-2 border ${isToday ? "bg-orange-100 border-orange-300" : "bg-white border-stone-200"} ${pickedDay === iso ? "ring-2 ring-orange-500" : ""}`}>
+              <div className={`text-[10px] ${isToday ? "text-orange-700 font-semibold" : "text-stone-500"}`}>{DAY_NAMES[d.getDay()]}</div>
+              <div className="text-sm font-semibold text-slate-900">{d.getDate()}</div>
+              <div className="flex justify-center gap-0.5 mt-0.5 h-1.5">
+                {[...Array(Math.min(n, 3))].map((_, i) => <span key={i} className="w-1.5 h-1.5 rounded-full bg-orange-500" />)}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {pickedDay && (
+        <div className="text-xs text-stone-500 mb-2">
+          {new Date(pickedDay + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })}
+          <button onClick={() => setPickedDay(null)} className="ml-2 font-semibold text-orange-600">Toon week</button>
+        </div>
+      )}
       <div className="space-y-2">
-        {sorted.map((t) => {
+        {shownTrainings.length === 0 && <div className="text-sm text-stone-400">{pickedDay ? "Geen trainingen op deze dag." : "Geen trainingen in deze week."}</div>}
+        {shownTrainings.map((t) => {
           const status = t.attendance[player.id] || "onbekend";
           const unread = unreadChatCount(t, currentUser.id, chatReadCounts);
           const isNew = isNewTrainingFor(t, currentUser.id, [player], seenTrainingIds);
@@ -4757,6 +4798,10 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
           );
         })}
       </div>
+      {!pickedDay && sorted.length > shownTrainings.length && !showAllTrainings && (
+        <button onClick={() => setShowAllTrainings(true)} className="mt-2 text-xs font-semibold text-orange-600">Alle trainingen tonen ({sorted.length}) ▾</button>
+      )}
+      {showAllTrainings && <button onClick={() => setShowAllTrainings(false)} className="mt-2 text-xs font-semibold text-orange-600">Alleen deze week ▴</button>}
 
       {logForTraining && (
         <TrainingLogModal
