@@ -5,7 +5,7 @@ import {
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
   Brain, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
-  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown
+  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -405,6 +405,7 @@ const TABS = {
   speler: [
     { key: "eigen", label: "Agenda", icon: Calendar },
     { key: "voortgang", label: "Voortgang", icon: TrendingUp },
+    { key: "grow", label: "GROW", icon: Sprout },
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "modules", label: "Programma", icon: Layers },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
@@ -746,7 +747,7 @@ export default function KrasApp() {
       teams: (r.player_teams || []).map((x) => x.teams && x.teams.name).filter(Boolean),
       coachIds: (r.player_coaches || []).map((x) => x.staff_id),
       mood: r.mood, fatigue: r.fatigue, physicalCondition: r.physical_condition,
-      modules: r.modules || [], weekProgram: r.week_program || [], tvs: r.tvs || {}, scores: r.scores || {},
+      modules: r.modules || [], weekProgram: r.week_program || [], tvs: r.tvs || {}, scores: r.scores || {}, goals: r.goals || [],
     }));
     playersRef.current = list;
     setPlayersState(list);
@@ -1270,6 +1271,7 @@ export default function KrasApp() {
       if (!same(p.weekProgram || [], o.weekProgram || [])) patch.week_program = p.weekProgram || [];
       if (!same(p.tvs || {}, o.tvs || {})) patch.tvs = p.tvs || {};
       if (!same(p.scores || {}, o.scores || {})) patch.scores = p.scores || {};
+      if (!same(p.goals || [], o.goals || [])) patch.goals = p.goals || [];
       if (Object.keys(patch).length) {
         const { error } = await supabase.from("players").update(patch).eq("id", p.id);
         if (error) { flash("Opslaan mislukt: " + error.message); failed = true; }
@@ -2148,6 +2150,13 @@ export default function KrasApp() {
               onUpdate={(field, value) => {
                 setPlayers((ps) => ps.map((p) => (p.userId === currentUser.id ? { ...p, [field]: value } : p)));
               }}
+            />
+          )}
+
+          {tab === "grow" && role === "speler" && (
+            <GrowScreen
+              player={players.find((p) => p.userId === currentUser.id)}
+              onUpdateGoals={(next) => setPlayers((ps) => ps.map((p) => (p.userId === currentUser.id ? { ...p, goals: next } : p)))}
             />
           )}
 
@@ -3452,7 +3461,7 @@ function avgTone(a) {
   return "bg-emerald-100 text-emerald-700";
 }
 
-function ScoreAccordion({ title, sub, avg, extra, open, onToggle, children, small = false }) {
+function ScoreAccordion({ title, sub, avg, extra, open, onToggle, children, small = false, hideAvg = false }) {
   return (
     <div className={`bg-white border border-stone-200 ${small ? "rounded-lg" : "rounded-xl"} mb-2`}>
       <button onClick={onToggle} className="w-full flex items-center gap-2 p-3 text-left">
@@ -3460,7 +3469,7 @@ function ScoreAccordion({ title, sub, avg, extra, open, onToggle, children, smal
           <div className={`font-semibold text-slate-900 ${small ? "text-sm" : "text-sm"}`}>{title}{extra}</div>
           {sub && <div className="text-[11px] text-stone-400">{sub}</div>}
         </div>
-        <span className={`text-xs font-bold px-2 py-1 rounded-full ${avgTone(avg)}`}>{fmtAvg(avg)}</span>
+        {!hideAvg && <span className={`text-xs font-bold px-2 py-1 rounded-full ${avgTone(avg)}`}>{fmtAvg(avg)}</span>}
         <ChevronRightIcon size={16} className={`text-stone-300 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
       </button>
       {open && <div className="px-3 pb-3">{children}</div>}
@@ -3533,6 +3542,215 @@ function ScoreTab({ player, canEdit, onSetScore }) {
           </ScoreAccordion>
         ))}
       </ScoreAccordion>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// GROW — leerdoelen van de speler
+// ---------------------------------------------------------------------------
+const GROW_INTRO_FIRST = "Het GROW-model is een handig stappenplan waarmee je een wens of doel omzet in echte actie.";
+const GROW_INTRO_REST = [
+  "Het past perfect bij een growth mindset (groeimindset): het idee dat je overal beter in kunt worden als je oefent, nieuwe dingen probeert en bijstuurt wanneer iets nog niet lukt.",
+  "De vier stappen van GROW",
+  "G – Goal (Doel): Bedenk wat je precies wilt bereiken en maak dat doel zo duidelijk mogelijk. Met een groeimindset kijk je niet alleen naar het eindresultaat (een doelpunt maken), maar vooral naar welke vaardigheid je wilt trainen (zoals beter leren springen).",
+  "R – Reality (De situatie nu): Kijk eerlijk naar hoe het er nu voor staat. Wat lukt al goed, waar ben je sterk in en wat maakt het op dit moment nog lastig?",
+  "O – Options (Mogelijkheden): Bedenk verschillende manieren om je doel te halen. Keur ideeën niet meteen af, maar brainstorm erop los. Zie lastige momenten als een kans om iets nieuws te leren en bekijk meerdere routes naar je doel.",
+  "W – Will (Actieplan): Kies welke stappen je echt gaat zetten. Bepaal wanneer je begint en bedenk alvast hoe je omgaat met tegenslagen onderweg.",
+  "Waarom dit zo goed samenwerkt",
+  "Een groeimindset geeft je energie bij stap R en O: als je een fout maakt of vastloopt, betekent dat niet dat je het \"gewoon niet kunt\", maar dat je een andere aanpak mag testen. Het GROW-model geeft die mindset vervolgens houvast door er een helder doel en een concreet plan aan vast te plakken. Bespreek met je trainer hoe hij jou kan helpen je doelen te halen.",
+];
+const GROW_HEADINGS = ["De vier stappen van GROW", "Waarom dit zo goed samenwerkt"];
+const RAG_COLOR = { rood: "#ef4444", oranje: "#f59e0b", groen: "#22c55e" };
+const RAG_LABEL = { rood: "Gaat niet goed", oranje: "Aandachtspunt", groen: "Gaat goed" };
+
+// Alle componenten van de Moderne Handballer als platte lijst
+const GROW_COMPONENTS = [
+  ...SCORE_PILLARS.flatMap((pl) => pl.items.map(([k, label, hint]) => ({ key: `${pl.key}.${k}`, label, hint, group: pl.title }))),
+  ...SCORE_POSITIONS.flatMap((g) => g.items.map(([k, label, hint]) => ({ key: `pos.${g.key}.${k}`, label, hint, group: `Positiespecifiek · ${g.title}` }))),
+];
+
+function RagDot({ rag, closed, size = 20 }) {
+  const c = RAG_COLOR[rag] || "#a8a29e";
+  const style = closed
+    ? { background: `conic-gradient(${c} 0deg 90deg, #111827 90deg 180deg, ${c} 180deg 270deg, #111827 270deg 360deg)` }
+    : { background: c };
+  return <span className="inline-block rounded-full shrink-0 border border-white shadow-sm" style={{ width: size, height: size, ...style }} />;
+}
+
+function GrowScreen({ player, onUpdateGoals }) {
+  const goals = player?.goals || [];
+  const [introOpen, setIntroOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [openKeys, setOpenKeys] = useState({});
+  const [selected, setSelected] = useState(null); // component key
+  const [showForm, setShowForm] = useState(false);
+  const [openGoal, setOpenGoal] = useState(null);
+  const [pickRag, setPickRag] = useState(null);
+  const [warn, setWarn] = useState(null);
+  if (!player) return <div className="p-4 text-sm text-stone-400">Geen spelersprofiel gekoppeld.</div>;
+  const toggle = (k) => setOpenKeys((o) => ({ ...o, [k]: !o[k] }));
+  const sel = GROW_COMPONENTS.find((c) => c.key === selected);
+  const save = (next) => onUpdateGoals(next);
+  const update = (id, ch) => save(goals.map((g) => (g.id === id ? { ...g, ...ch } : g)));
+  const open = goals.filter((g) => !g.closed).slice().reverse();
+  const closed = goals.filter((g) => g.closed).slice().reverse();
+
+  const chip = (c) => (
+    <button key={c.key} onClick={() => setSelected(selected === c.key ? null : c.key)}
+      className={`text-xs font-semibold px-2.5 py-1.5 rounded-full border text-left ${selected === c.key ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-300"}`}>
+      {c.label}
+    </button>
+  );
+
+  const goalCard = (g) => (
+    <div key={g.id} className="bg-white rounded-xl border border-stone-200 p-3">
+      <div className="flex items-start gap-2">
+        <button onClick={() => { setPickRag(pickRag === g.id ? null : g.id); setWarn(null); }} aria-label="Kleur kiezen" disabled={g.closed && false}>
+          <RagDot rag={g.rag} closed={g.closed} size={22} />
+        </button>
+        <button onClick={() => setOpenGoal(openGoal === g.id ? null : g.id)} className="flex-1 min-w-0 text-left">
+          <div className="text-sm font-semibold text-slate-900">{g.componentLabel}</div>
+          <div className="text-xs text-stone-500 line-clamp-2">{g.goal}</div>
+        </button>
+        <ChevronRightIcon size={16} className={`text-stone-300 mt-1 shrink-0 transition-transform ${openGoal === g.id ? "rotate-90" : ""}`} />
+      </div>
+      {pickRag === g.id && (
+        <div className="flex flex-wrap items-center gap-2 mt-3">
+          {["rood", "oranje", "groen"].map((r) => (
+            <button key={r} onClick={() => { update(g.id, { rag: g.rag === r ? null : r }); setWarn(null); }}
+              className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border ${g.rag === r ? "border-slate-800 bg-stone-50" : "border-stone-300"}`}>
+              <RagDot rag={r} size={14} /> {RAG_LABEL[r]}
+            </button>
+          ))}
+        </div>
+      )}
+      {openGoal === g.id && (
+        <div className="mt-3 space-y-2 text-sm">
+          {[["Goal (doel)", g.goal], ["Reality (situatie nu)", g.reality], ["Options (mogelijkheden)", g.options], ["Will (actieplan)", g.will]].map(([l, v]) => (
+            <div key={l}><div className="text-[10px] uppercase font-semibold text-stone-400">{l}</div><div className="text-slate-800 whitespace-pre-wrap">{v}</div></div>
+          ))}
+          <div className="flex gap-2 pt-1">
+            {g.closed ? (
+              <button onClick={() => update(g.id, { closed: false })} className="text-xs font-semibold bg-stone-100 text-slate-700 rounded-lg px-3 py-1.5">Heropenen</button>
+            ) : (
+              <button onClick={() => { if (!g.rag) { setPickRag(g.id); setWarn(g.id); } else update(g.id, { closed: true }); }}
+                className="text-xs font-semibold bg-slate-800 text-white rounded-lg px-3 py-1.5">Afsluiten</button>
+            )}
+            <button onClick={() => { if (confirm("Dit leerdoel verwijderen?")) save(goals.filter((x) => x.id !== g.id)); }} className="text-xs font-semibold text-rose-700 bg-rose-50 rounded-lg px-3 py-1.5">Verwijderen</button>
+          </div>
+          {warn === g.id && <div className="text-xs text-rose-600">Kies eerst een kleur; daarna kun je afsluiten.</div>}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="bg-white rounded-xl border border-stone-200 p-4">
+        <div className="font-bold text-slate-900 mb-2">GROW</div>
+        <div className="text-sm text-slate-700">{GROW_INTRO_FIRST}</div>
+        {introOpen && (
+          <div className="mt-2 space-y-2 text-sm text-slate-700">
+            {GROW_INTRO_REST.map((t, i) => (GROW_HEADINGS.includes(t) ? <div key={i} className="font-bold text-slate-900 pt-1">{t}</div> : <p key={i}>{t}</p>))}
+          </div>
+        )}
+        <button onClick={() => setIntroOpen((v) => !v)} className="mt-2 text-xs font-semibold text-orange-600">{introOpen ? "Inklappen ▴" : "Lees meer ▾"}</button>
+      </div>
+
+      <div className="bg-white rounded-xl border border-stone-200">
+        <button onClick={() => setModelOpen((v) => !v)} className="w-full flex items-center justify-between p-4 text-left">
+          <span className="font-bold text-slate-900">De Moderne Handballer</span>
+          <ChevronRightIcon size={16} className={`text-stone-300 transition-transform ${modelOpen ? "rotate-90" : ""}`} />
+        </button>
+        {modelOpen && (
+          <div className="px-4 pb-4">
+            {SCORE_PILLARS.map((pl) => (
+              <ScoreAccordion key={pl.key} small title={pl.title} sub={pl.sub} avg={undefined} hideAvg open={!!openKeys[pl.key]} onToggle={() => toggle(pl.key)}>
+                <div className="flex flex-wrap gap-1.5">{pl.items.map(([k, label, hint]) => chip({ key: `${pl.key}.${k}`, label }))}</div>
+              </ScoreAccordion>
+            ))}
+            <ScoreAccordion small title="Positiespecifiek" sub="Aanvallende en vakspecifieke kerntaken" hideAvg open={!!openKeys.pos} onToggle={() => toggle("pos")}>
+              {SCORE_POSITIONS.map((g) => (
+                <ScoreAccordion key={g.key} small title={g.title} sub={g.sub} hideAvg open={!!openKeys["pos." + g.key]} onToggle={() => toggle("pos." + g.key)}>
+                  <div className="flex flex-wrap gap-1.5">{g.items.map(([k, label]) => chip({ key: `pos.${g.key}.${k}`, label }))}</div>
+                </ScoreAccordion>
+              ))}
+            </ScoreAccordion>
+            {sel && (
+              <div className="mt-2 bg-orange-50 border border-orange-200 rounded-lg p-3">
+                <div className="text-sm font-semibold text-orange-800">{sel.label}</div>
+                <div className="text-sm text-slate-700 mt-0.5">{sel.hint}</div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <button onClick={() => setShowForm(true)} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-1">
+        <Plus size={16} /> Leerdoel toevoegen
+      </button>
+
+      <div>
+        <div className="font-bold text-slate-900 mb-2">Mijn doelstellingen</div>
+        {goals.length === 0 && <div className="text-sm text-stone-400">Je hebt nog geen leerdoelen.</div>}
+        <div className="space-y-2">
+          {open.map(goalCard)}
+          {closed.length > 0 && open.length > 0 && <div className="text-[11px] uppercase font-semibold text-stone-400 pt-2">Afgesloten</div>}
+          {closed.map(goalCard)}
+        </div>
+      </div>
+
+      {showForm && (
+        <GrowGoalModal
+          initialKey={selected}
+          onClose={() => setShowForm(false)}
+          onSave={(g) => { save([...goals, { ...g, id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), rag: null, closed: false, createdAt: new Date().toISOString() }]); setShowForm(false); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function GrowGoalModal({ initialKey, onClose, onSave }) {
+  const [key, setKey] = useState(initialKey || "");
+  const [f, setF] = useState({ goal: "", reality: "", options: "", will: "" });
+  const comp = GROW_COMPONENTS.find((c) => c.key === key);
+  const ok = comp && f.goal.trim() && f.reality.trim() && f.options.trim() && f.will.trim();
+  const groups = Array.from(new Set(GROW_COMPONENTS.map((c) => c.group)));
+  const area = (name, label, ph) => (
+    <div className="mb-3">
+      <div className="text-xs font-semibold text-stone-500 mb-1">{label}</div>
+      <textarea rows={3} className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm" placeholder={ph} value={f[name]} onChange={(e) => setF({ ...f, [name]: e.target.value })} />
+    </div>
+  );
+  return (
+    <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center">
+      <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-4 max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-3">
+          <div className="font-bold text-slate-900">Nieuw leerdoel</div>
+          <button onClick={onClose}><X size={18} /></button>
+        </div>
+        <div className="mb-3">
+          <div className="text-xs font-semibold text-stone-500 mb-1">Component</div>
+          <select className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm bg-white" value={key} onChange={(e) => setKey(e.target.value)}>
+            <option value="">Kies een component…</option>
+            {groups.map((gr) => (
+              <optgroup key={gr} label={gr}>
+                {GROW_COMPONENTS.filter((c) => c.group === gr).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        {area("goal", "G – Goal (Doel)", "Wat wil je precies bereiken?")}
+        {area("reality", "R – Reality (De situatie nu)", "Wat lukt al goed en wat is nog lastig?")}
+        {area("options", "O – Options (Mogelijkheden)", "Welke manieren zijn er om je doel te halen?")}
+        {area("will", "W – Will (Actieplan)", "Welke stappen ga je zetten en wanneer begin je?")}
+        <button disabled={!ok} onClick={() => onSave({ componentKey: key, componentLabel: comp.label, goal: f.goal.trim(), reality: f.reality.trim(), options: f.options.trim(), will: f.will.trim() })}
+          className={`w-full text-sm font-semibold py-2.5 rounded-lg ${ok ? "bg-orange-600 text-white" : "bg-stone-200 text-stone-400"}`}>
+          Leerdoel opslaan
+        </button>
+      </div>
     </div>
   );
 }
