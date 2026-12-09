@@ -4679,7 +4679,7 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
   const monthOf = (d, withYear) => d.toLocaleDateString("nl-NL", withYear ? { month: "long", year: "numeric" } : { month: "long" });
   const weekLabel = first.getFullYear() !== last.getFullYear() ? `${monthOf(first, true)} – ${monthOf(last, true)}` : first.getMonth() !== last.getMonth() ? `${monthOf(first)} – ${monthOf(last)} ${last.getFullYear()}` : monthOf(first, true);
   const newestFirst = schemas.map((sc, i) => ({ sc, k: recency(sc, i) })).sort((a, b) => b.k.localeCompare(a.k)).map((x) => x.sc);
-  const shownSchemas = showAllSchemas ? newestFirst : newestFirst.slice(0, 6);
+  const shownSchemas = showAllSchemas ? newestFirst : newestFirst.slice(0, 3);
   return (
     <div className="p-4">
       {schemas.length > 0 && (
@@ -4698,7 +4698,7 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
               );
             })}
           </div>
-          {newestFirst.length > 6 && (
+          {newestFirst.length > 3 && (
             <button onClick={() => setShowAllSchemas((v) => !v)} className="mt-2 text-xs font-semibold text-orange-600">
               {showAllSchemas ? "Minder tonen ▴" : `Alle schema's tonen (${newestFirst.length}) ▾`}
             </button>
