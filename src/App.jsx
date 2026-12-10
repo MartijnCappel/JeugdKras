@@ -5,7 +5,7 @@ import {
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
   Brain, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
-  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown
+  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, ExternalLink
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -382,6 +382,7 @@ const TABS = {
     { key: "team", label: "Team", icon: ArrowLeftRight },
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "trainingen", label: "Trainingen", icon: Calendar },
+    { key: "assistent", label: "Assistent", icon: Sparkles },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
   ],
@@ -2203,6 +2204,8 @@ export default function KrasApp() {
             />
           )}
 
+          {tab === "assistent" && role === "trainer" && <AssistentScreen />}
+
           {tab === "berichten" && (
             <div className={activeConvoId ? "hidden" : ""}>
             <BerichtenScreen
@@ -3730,6 +3733,26 @@ function GoalsReadOnly({ goals = [] }) {
           <div className="space-y-2">{closed.map(card)}</div>
         </>
       )}
+    </div>
+  );
+}
+
+const STAF_ASSISTENT_URL = "https://notebook.google.com/notebook/bed38785-2300-45a0-9e67-6ef94114564a?utm_source=gemini_notebook&utm_medium=referral&pli=1";
+
+// Staf Assistent: Gemini Notebook van HV KRAS Volendam (opent in een eigen venster; Google staat insluiten niet toe)
+function AssistentScreen() {
+  return (
+    <div className="p-4">
+      <div className="bg-white rounded-xl border border-stone-200 p-4">
+        <div className="flex items-center gap-3 mb-2">
+          <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Sparkles size={20} /></div>
+          <div className="font-bold text-slate-900">Staf Assistent Kras Volendam</div>
+        </div>
+        <p className="text-sm text-slate-700 mb-4">Chat met de Gemini Notebook van HV KRAS Volendam en stel je vragen aan de Staf Assistent. Je logt in met je eigen Google-account.</p>
+        <a href={STAF_ASSISTENT_URL} target="_blank" rel="noopener noreferrer" className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-2">
+          Open Staf Assistent <ExternalLink size={16} />
+        </a>
+      </div>
     </div>
   );
 }
