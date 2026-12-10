@@ -4507,15 +4507,22 @@ function Stat({ label, value }) {
 
 // Herbruikbare 5-punts smiley-schaal (mood / vermoeidheid / fysieke toestand / trainingsgevoel).
 function SmileyScale({ title, subtitle, scale, value, onChange, readOnly, emptyLabel }) {
+  const [subOpen, setSubOpen] = useState(false);
   const current = scale.find((s) => s.v === value) || scale[Math.floor(scale.length / 2)];
   const showEmpty = emptyLabel && !scale.some((s) => s.v === value);
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
-        <div className="text-xs font-semibold text-stone-500">{title}</div>
+        {subtitle ? (
+          <button type="button" onClick={() => setSubOpen((v) => !v)} className="text-xs font-semibold text-stone-500 flex items-center gap-1 text-left">
+            {title} <ChevronRightIcon size={13} className={`text-orange-500 shrink-0 transition-transform ${subOpen ? "rotate-90" : ""}`} />
+          </button>
+        ) : (
+          <div className="text-xs font-semibold text-stone-500">{title}</div>
+        )}
         <div className="text-xs text-stone-400">{showEmpty ? emptyLabel : current.label}</div>
       </div>
-      {subtitle && <div className="text-xs text-stone-500 mb-1.5 whitespace-pre-line">{subtitle}</div>}
+      {subtitle && subOpen && <div className="text-xs text-stone-500 mb-1.5 whitespace-pre-line">{subtitle}</div>}
       <div className="flex gap-1.5">
         {scale.map((s) => {
           const selected = value === s.v;
@@ -6027,6 +6034,7 @@ function SpelerSchemasScreen({ schemas, seenSchemaIds, changedSchemaIds = new Se
 }
 
 function SpelerSchemaLogScreen({ schema, onBack, onLog }) {
+  const [descOpen, setDescOpen] = useState(false);
   const [values, setValues] = useState({});
   const [overallScore, setOverallScore] = useState(null);
   const [note, setNote] = useState("");
@@ -6037,8 +6045,17 @@ function SpelerSchemaLogScreen({ schema, onBack, onLog }) {
         <ArrowLeft size={16} /> Terug
       </button>
       <div className="bg-white rounded-xl p-4 border border-stone-200 mb-4">
-        <div className="text-xl font-bold text-slate-900 mb-1">{schema.name}</div>
-        <p className="text-sm text-stone-600 mb-3">{schema.description}</p>
+        {schema.description ? (
+          <>
+            <button onClick={() => setDescOpen((v) => !v)} className="text-xl font-bold text-slate-900 mb-1 flex items-center gap-1.5 text-left">
+              {schema.name} <ChevronRightIcon size={18} className={`text-orange-500 shrink-0 transition-transform ${descOpen ? "rotate-90" : ""}`} />
+            </button>
+            {descOpen && <p className="text-sm text-stone-600 mb-3 whitespace-pre-line">{schema.description}</p>}
+            {!descOpen && <div className="mb-2" />}
+          </>
+        ) : (
+          <div className="text-xl font-bold text-slate-900 mb-3">{schema.name}</div>
+        )}
         {expired ? (
           <div className="text-sm bg-rose-50 text-rose-700 rounded-lg p-3">
             Dit schema is verlopen sinds {new Date(schema.endDate).toLocaleDateString("nl-NL")} en kan niet meer gelogd worden.
