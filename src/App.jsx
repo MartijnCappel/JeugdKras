@@ -3782,13 +3782,11 @@ function GrowScreen({ player, onUpdateGoals }) {
       </div>
 
       <div className="bg-white rounded-xl border border-stone-200">
-        <button onClick={() => setModelOpen((v) => !v)} className="w-full flex items-center justify-between p-4 text-left">
-          <span>
-            <span className="block font-bold text-slate-900">De Complete Handballer</span>
-            <span className="block text-[11px] font-normal text-stone-400">Hieronder staan de onderdelen waaraan de Top Handballer in Europa moet voldoen</span>
-          </span>
-          <ChevronRightIcon size={16} className={`text-orange-500 transition-transform ${modelOpen ? "rotate-90" : ""}`} />
-        </button>
+        <div className="p-4">
+          <div className="font-bold text-slate-900 mb-1">De Complete Handballer</div>
+          {modelOpen && <p className="text-sm text-slate-700 mb-2">Hieronder staan de onderdelen waaraan de Top Handballer in Europa moet voldoen</p>}
+          <button onClick={() => setModelOpen((v) => !v)} className="text-xs font-semibold text-orange-600">{modelOpen ? "Inklappen ▴" : "Lees meer ▾"}</button>
+        </div>
         {modelOpen && (
           <div className="px-4 pb-4">
             {SCORE_PILLARS.map((pl) => (
