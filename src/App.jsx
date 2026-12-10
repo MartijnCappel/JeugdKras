@@ -3737,7 +3737,7 @@ function GoalsReadOnly({ goals = [] }) {
   );
 }
 
-const STAF_ASSISTENT_URL = "https://notebook.google.com/notebook/bed38785-2300-45a0-9e67-6ef94114564a?utm_source=gemini_notebook&utm_medium=referral&pli=1";
+const STAF_ASSISTENT_URL = "https://notebook.google.com/notebook/acbdfabd-cb62-4096-bba6-59bdcf244176?utm_source=gemini_notebook&utm_medium=referral&pli=1";
 
 // Staf Assistent: Gemini Notebook van HV KRAS Volendam (opent in een eigen venster; Google staat insluiten niet toe)
 function AssistentScreen() {
