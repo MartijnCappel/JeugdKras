@@ -5218,7 +5218,22 @@ function TrainingLogModal({ training, onClose, onSave }) {
 function VoortgangScreen({ player, logbook, onUpdate, onAddLog, onDeleteLog, currentUserId }) {
   const [showAdd, setShowAdd] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null);
+  const [logHelpOpen, setLogHelpOpen] = useState(false);
+  const [logQuery, setLogQuery] = useState("");
+  const [logSort, setLogSort] = useState("datum");
+  const [sortMenu, setSortMenu] = useState(false);
   if (!player) return <div className="p-4 text-sm text-stone-400">Geen spelersprofiel gekoppeld.</div>;
+  const LOG_SORTS = [["datum", "Datum (nieuwste eerst)"], ["alfa", "Alfabetisch (A–Z)"], ["rag", "RAG (laagste score eerst)"], ["soort", "Soort"]];
+  const q = logQuery.trim().toLowerCase();
+  const shownLogs = logbook
+    .filter((l) => !q || [l.title, l.note, l.type, l.date].some((x) => String(x || "").toLowerCase().includes(q)))
+    .slice()
+    .sort((a, b) => {
+      if (logSort === "alfa") return String(a.title || "").localeCompare(String(b.title || ""), "nl", { sensitivity: "base" });
+      if (logSort === "rag") return (a.score || 99) - (b.score || 99) || String(b.date || "").localeCompare(String(a.date || ""));
+      if (logSort === "soort") return String(a.type || "").localeCompare(String(b.type || ""), "nl") || String(b.date || "").localeCompare(String(a.date || ""));
+      return String(b.date || "").localeCompare(String(a.date || ""));
+    });
   return (
     <div className="p-4 space-y-4">
       <div className="bg-white rounded-xl p-4 border border-stone-200 space-y-4">
@@ -5228,13 +5243,36 @@ function VoortgangScreen({ player, logbook, onUpdate, onAddLog, onDeleteLog, cur
       </div>
       <div>
         <div className="flex items-center justify-between mb-2">
-          <div className="font-bold text-slate-900">Jouw logboek</div>
+          <button onClick={() => setLogHelpOpen((v) => !v)} className="font-bold text-slate-900 flex items-center gap-1 text-left">
+            Jouw logboek <ChevronRightIcon size={16} className={`text-orange-500 transition-transform ${logHelpOpen ? "rotate-90" : ""}`} />
+          </button>
           <button onClick={() => setShowAdd(true)} className="text-orange-600 flex items-center gap-1 text-xs font-semibold">
             <Plus size={14} /> Nieuw
           </button>
         </div>
+        {logHelpOpen && (
+          <div className="text-sm text-slate-700 bg-orange-50 border border-orange-200 rounded-lg p-3 mb-2">
+            Log je trainingen, schema's en andere zaken zodat jezelf of samen met je trainer kunt evalueren hoe het gaat.
+          </div>
+        )}
+        <div className="flex gap-2 mb-2 relative">
+          <button onClick={() => setSortMenu((v) => !v)} aria-label="Sorteren" className="shrink-0 border border-stone-300 bg-white rounded-lg px-2.5 flex items-center text-stone-600">
+            <ArrowUpDown size={16} />
+          </button>
+          {sortMenu && (
+            <div className="absolute left-0 top-full mt-1 z-20 bg-white border border-stone-200 rounded-lg shadow-lg py-1 w-56">
+              {LOG_SORTS.map(([k, l]) => (
+                <button key={k} onClick={() => { setLogSort(k); setSortMenu(false); }} className={`w-full text-left text-sm px-3 py-2 flex items-center justify-between ${logSort === k ? "font-semibold text-orange-600" : "text-slate-800"}`}>
+                  {l}{logSort === k && <Check size={14} />}
+                </button>
+              ))}
+            </div>
+          )}
+          <input value={logQuery} onChange={(e) => setLogQuery(e.target.value)} placeholder="Zoeken in logboek" className="flex-1 min-w-0 border border-stone-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        {shownLogs.length === 0 && <div className="text-sm text-stone-400">{logbook.length ? "Niets gevonden." : "Nog geen logregels."}</div>}
         <div className="space-y-2">
-          {logbook.map((l) => (
+          {shownLogs.map((l) => (
             <div key={l.id} className={`border rounded-lg p-2 text-sm ${logScoreColor(l.score)}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="font-semibold">{l.title}</div>
