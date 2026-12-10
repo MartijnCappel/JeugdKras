@@ -2801,17 +2801,17 @@ function StafScreen({ users, players, onTogglePlayerCoach, onSaveProfile, tempPa
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 mb-2">
+      <div className="flex flex-nowrap items-center gap-1.5 mb-2 overflow-x-auto -mx-4 px-4 pb-1" style={{ scrollbarWidth: "none" }}>
         {teams.filter((t) => users.some((u) => (staffTeams[u.id] || []).includes(t))).map((t) => {
           const on = teamFilter.includes(t);
           return (
             <button key={t} onClick={() => setTeamFilter((f) => (on ? f.filter((x) => x !== t) : [...f, t]))}
-              className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${on ? "bg-slate-800 text-white border-slate-800" : "bg-white text-stone-600 border-stone-300"}`}>
+              className={`shrink-0 whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-full border ${on ? "bg-slate-800 text-white border-slate-800" : "bg-white text-stone-600 border-stone-300"}`}>
               {t}
             </button>
           );
         })}
-        {teamFilter.length > 0 && <button onClick={() => setTeamFilter([])} className="text-xs font-semibold text-orange-600 px-1">Wis filter</button>}
+        {teamFilter.length > 0 && <button onClick={() => setTeamFilter([])} className="shrink-0 whitespace-nowrap text-xs font-semibold text-orange-600 px-1">Wis filter</button>}
       </div>
       <div className="flex items-center gap-1 mb-3 text-xs">
         <span className="text-stone-400 mr-1">Sorteer:</span>
