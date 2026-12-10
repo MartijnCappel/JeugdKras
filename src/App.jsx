@@ -4286,18 +4286,21 @@ function AddLogModal({ onClose, onSave }) {
   const [type, setType] = useState("overig");
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
+  const [score, setScore] = useState(null);
   return (
     <div className="fixed inset-0 bg-black/40 flex items-end lg:items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-white rounded-t-2xl lg:rounded-2xl p-4 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white rounded-t-2xl lg:rounded-2xl p-4 w-full max-w-md max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="font-bold text-slate-900 mb-3">Logboekregel toevoegen</div>
         <select className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" value={type} onChange={(e) => setType(e.target.value)}>
           {Object.keys(LOG_TYPE_COLOR).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <input className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Titel" value={title} onChange={(e) => setTitle(e.target.value)} />
         <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Notitie" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+        <div className="mb-3"><SmileyScale title="Score" scale={TRAINING_FEEL_SCALE} value={score} onChange={setScore} /></div>
         <button
-          onClick={() => title && onSave({ type, title, note, date: todayLocalISO() })}
-          className="w-full bg-orange-600 text-white font-bold py-2.5 rounded-lg"
+          disabled={!title || !score}
+          onClick={() => title && score && onSave({ type, title, note, score, date: todayLocalISO() })}
+          className={`w-full font-bold py-2.5 rounded-lg ${title && score ? "bg-orange-600 text-white" : "bg-stone-200 text-stone-400"}`}
         >
           Opslaan
         </button>
@@ -5775,7 +5778,7 @@ function SpelerSchemaLogScreen({ schema, onBack, onLog }) {
             <SmileyScale title="Algemene log score" scale={TRAINING_FEEL_SCALE} value={overallScore} onChange={setOverallScore} />
             <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mt-3 text-sm" placeholder="Algemene notitie" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-          <button onClick={() => onLog(values, note, overallScore)} className="w-full bg-orange-600 text-white font-bold py-2.5 rounded-lg">
+          <button disabled={!overallScore} onClick={() => overallScore && onLog(values, note, overallScore)} className={`w-full font-bold py-2.5 rounded-lg ${overallScore ? "bg-orange-600 text-white" : "bg-stone-200 text-stone-400"}`}>
             Loggen in logboek
           </button>
         </>
