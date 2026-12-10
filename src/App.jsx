@@ -3692,6 +3692,47 @@ const GROW_COMPONENTS = [
   ...SCORE_POSITIONS.flatMap((g) => g.items.map(([k, label, hint]) => ({ key: `pos.${g.key}.${k}`, label, hint, group: `Positiespecifiek · ${g.title}` }))),
 ];
 
+// Leerdoelen van een speler, alleen-lezen (voor staf), in dezelfde opzet als bij de speler
+function GoalsReadOnly({ goals = [] }) {
+  const [openId, setOpenId] = useState(null);
+  const open = goals.filter((g) => !g.closed).slice().reverse();
+  const closed = goals.filter((g) => g.closed).slice().sort((a, b) => String(b.closedAt || "").localeCompare(String(a.closedAt || "")));
+  const card = (g) => (
+    <div key={g.id} className="bg-white rounded-xl border border-stone-200 p-3">
+      <button onClick={() => setOpenId(openId === g.id ? null : g.id)} className="w-full flex items-start gap-2 text-left">
+        <RagDot rag={g.rag} closed={g.closed} size={22} />
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-slate-900">{g.componentLabel}</div>
+          <div className="text-xs text-stone-500 line-clamp-2">{g.goal}</div>
+          {g.closed && g.closedAt && <div className="text-[11px] text-stone-400 mt-0.5">Gesloten op {new Date(g.closedAt).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}</div>}
+        </div>
+        <ChevronRightIcon size={16} className={`text-stone-300 mt-1 shrink-0 transition-transform ${openId === g.id ? "rotate-90" : ""}`} />
+      </button>
+      {openId === g.id && (
+        <div className="mt-3 space-y-2 text-sm">
+          {g.rag && <div className="text-xs font-semibold text-stone-600">{RAG_LABEL[g.rag]}</div>}
+          {[["Goal (doel)", g.goal], ["Reality (situatie nu)", g.reality], ["Options (mogelijkheden)", g.options], ["Will (actieplan)", g.will]].map(([l, v]) => (
+            <div key={l}><div className="text-[10px] uppercase font-semibold text-stone-400">{l}</div><div className="text-slate-800 whitespace-pre-wrap">{v}</div></div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  return (
+    <div className="mt-4">
+      <div className="font-bold text-slate-900 mb-2">Open leerdoelen <span className="text-xs font-normal text-stone-400">({open.length}/3)</span></div>
+      {open.length === 0 && <div className="text-sm text-stone-400">Geen open leerdoelen.</div>}
+      <div className="space-y-2">{open.map(card)}</div>
+      {closed.length > 0 && (
+        <>
+          <div className="font-bold text-slate-900 mt-5 mb-2">Gesloten leerdoelen <span className="text-xs font-normal text-stone-400">({closed.length})</span></div>
+          <div className="space-y-2">{closed.map(card)}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function RagDot({ rag, closed, size = 20 }) {
   const c = RAG_COLOR[rag] || "#a8a29e";
   const style = closed
@@ -4347,7 +4388,10 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
       )}
 
       {dtab === "score" && canSeeTvs && (
-        <ScoreTab player={player} canEdit={viewerRole === "trainer" || viewerRole === "coordinator"} onSetScore={onSetScore} />
+        <>
+          <ScoreTab player={player} canEdit={viewerRole === "trainer" || viewerRole === "coordinator"} onSetScore={onSetScore} />
+          <GoalsReadOnly goals={player.goals || []} />
+        </>
       )}
 
       {dtab === "team" && (
