@@ -404,7 +404,7 @@ const TABS = {
   ],
   speler: [
     { key: "eigen", label: "Agenda", icon: Calendar },
-    { key: "voortgang", label: "Voortgang", icon: TrendingUp },
+    { key: "voortgang", label: "Logboek", icon: TrendingUp },
     { key: "grow", label: "GROW", icon: Sprout },
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "modules", label: "Programma", icon: Layers },
