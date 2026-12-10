@@ -3102,6 +3102,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
   const updUi = setUi || setLocalUi;
   const picked = curUi.picked;
   const setPicked = (v) => updUi((u) => ({ ...u, picked: v }));
+  const [helpOpen, setHelpOpen] = useState(false);
   const [drag, setDrag] = useState(null); // { id, name, x, y }
   const [hover, setHover] = useState(null);
   const [pending, setPending] = useState(null); // speler die moet kiezen naar welk team
@@ -3265,11 +3266,14 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
 
   return (
     <div className="p-3">
-      <div className="font-bold text-slate-900 mb-0.5">{view === "positie" ? "Teamoverzicht per positie" : view === "persona" ? "Teamoverzicht persona's" : "Teamoverzicht volgend seizoen"}</div>
-      <div className="text-[11px] text-stone-400 mb-2">
+      <button onClick={() => setHelpOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-left mb-1" aria-label="Uitleg tonen of verbergen">
+        <span className="font-bold text-slate-900">{view === "positie" ? "Teamoverzicht per positie" : view === "persona" ? "Teamoverzicht persona's" : "Teamoverzicht volgend seizoen"}</span>
+        <ChevronRightIcon size={16} className={`text-orange-500 shrink-0 transition-transform ${helpOpen ? "rotate-90" : ""}`} />
+      </button>
+      {helpOpen && <div className="text-[11px] text-stone-400 mb-2">
         {view === "positie" ? (canSeeTvs ? "Sleep een speler aan het rondje met de talentscore naar de juiste positie." : "Sleep een speler aan de afkorting of ⋮⋮ naar de juiste positie.") + " Tik op de naam om de speler te openen." : view === "persona" ? (canEditTvs ? "Sleep een speler aan de afkorting of ⋮⋮ naar het juiste vak. Horizontaal: willen, verticaal: kunnen. Het cijfer in het rondje is de talentscore." : "Horizontaal: willen, verticaal: kunnen. Het cijfer in het rondje is de talentscore.") : "Sleep een speler aan de ⋮⋮ naar een ander vakje. Tik op de naam om de speler te openen."}
-      </div>
-      {multiView && <div className="text-[11px] text-stone-400 mb-1">Je kunt meerdere teams tegelijk kiezen.</div>}
+      </div>}
+      {helpOpen && multiView && <div className="text-[11px] text-stone-400 mb-1">Je kunt meerdere teams tegelijk kiezen.</div>}
       <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden mb-2 text-xs font-semibold">
         {[["seizoen", "Volgend seizoen"], ["positie", "Per positie"], ...(canSeeTvs ? [["persona", "Persona's"]] : [])].map(([k, l]) => (
           <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 ${view === k ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}>{l}</button>
