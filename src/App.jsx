@@ -1786,7 +1786,7 @@ export default function KrasApp() {
               teams={teams}
               assignedTeams={(currentUser && staffTeams[currentUser.id]) || []}
               isCoordinator={role === "coordinator"}
-              dashboard={role === "coordinator" ? <TeamDashboard users={users} players={players} trainings={trainings} logbook={logbook} conversations={conversations} tempPasswords={tempPasswords} loginEvents={loginEvents} /> : null}
+              dashboard={(teamFilter) => <TeamDashboard users={users} players={shownPlayers} trainings={trainings} logbook={logbook} conversations={conversations} tempPasswords={tempPasswords} loginEvents={loginEvents} teamFilter={teamFilter} isCoordinator={role === "coordinator"} />}
               onMove={moveTeamPlayer}
               canSeeTvs={role === "trainer" || role === "specialist" || role === "coordinator"}
               canEditTvs={role === "trainer" || role === "specialist" || role === "coordinator"}
@@ -3116,7 +3116,14 @@ const posAbbr = (name) => POS_ABBR[(name || "").toLowerCase().replace(/\s+/g, ""
 // ---------------------------------------------------------------------------
 // Dashboard (coördinator)
 // ---------------------------------------------------------------------------
-function TeamDashboard({ users, players, trainings, logbook, conversations, tempPasswords = {}, loginEvents = [] }) {
+function TeamDashboard({ users, players: allPlayers, trainings: allTrainings, logbook: allLogbook, conversations: allConversations, tempPasswords = {}, loginEvents = [], teamFilter = null, isCoordinator = false }) {
+  // teamFilter: null = geen beperking (coördinator zonder selectie); anders de teams waarvoor getoond wordt
+  const players = teamFilter ? allPlayers.filter((p) => (p.teams || []).some((t) => teamFilter.includes(t))) : allPlayers;
+  const pIds = new Set(players.map((p) => p.id));
+  const pUserIds = new Set(players.map((p) => p.userId).filter(Boolean));
+  const trainings = teamFilter ? allTrainings.filter((t) => (t.playerIds || []).some((id) => pIds.has(id))) : allTrainings;
+  const logbook = teamFilter ? allLogbook.filter((l) => pIds.has(l.playerId)) : allLogbook;
+  const conversations = teamFilter ? allConversations.filter((c) => (c.participantIds || []).some((id) => pUserIds.has(id))) : allConversations;
   const ws = startOfWeek(new Date());
   const we = new Date(ws); we.setDate(we.getDate() + 6);
   const wsISO = toISODateLocal(ws), weISO = toISODateLocal(we);
@@ -3157,14 +3164,14 @@ function TeamDashboard({ users, players, trainings, logbook, conversations, temp
   const Head = ({ children }) => <div className="text-[11px] uppercase font-semibold text-stone-400 mt-4 mb-2">{children}</div>;
   return (
     <div>
-      <Head>Aanmeldingen</Head>
-      <div className="grid grid-cols-2 gap-2">
-        <Tile label="Stafleden aangemeld" value={`${staff.length - tempStaff} / ${staff.length}`} sub={`${tempStaff} met tijdelijk wachtwoord`} />
+      {isCoordinator && <Head>Aanmeldingen</Head>}
+      {isCoordinator && <div className="grid grid-cols-2 gap-2">
+        {!teamFilter && <Tile label="Stafleden aangemeld" value={`${staff.length - tempStaff} / ${staff.length}`} sub={`${tempStaff} met tijdelijk wachtwoord`} />}
         <Tile label="Spelers aangemeld" value={`${playerUsers.length - tempPlayers} / ${playerUsers.length}`} sub={`${tempPlayers} met tijdelijk wachtwoord`} />
-      </div>
+      </div>}
       <Head>Deze week ({ws.getDate()}/{ws.getMonth() + 1} – {we.getDate()}/{we.getMonth() + 1})</Head>
       <div className="grid grid-cols-2 gap-2 mb-2">
-        <Tile label="Aantal log ins" value={logins} />
+        {isCoordinator && !teamFilter && <Tile label="Aantal log ins" value={logins} />}
         <Tile label="Aantal trainingen" value={weekTrainings.length} />
         <Tile label="Aanmeldingen" value={att("aanwezig")} />
         <Tile label="Afmeldingen" value={att("afwezig")} />
@@ -3199,6 +3206,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
   const view = curUi.view; // "seizoen" | "positie" | "persona"
   const setView = (v) => updUi((u) => ({ ...u, view: v, multi: u.multi && u.multi.length ? u.multi : [team] }));
   const team = myTeams.includes(picked) ? picked : myTeams[0];
+  const dashSel = (curUi.dashTeams || []).filter((t) => myTeams.includes(t));
   const dropAt = (x, y) => {
     const el = document.elementFromPoint(x, y);
     const box = el && el.closest ? el.closest("[data-drop]") : null;
@@ -3369,7 +3377,23 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
           <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 ${view === k ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}>{l}</button>
         ))}
       </div>
-      {view === "dashboard" && dashboard}
+      {view === "dashboard" && (
+        <>
+          <div className="flex gap-1.5 overflow-x-auto pb-2 mb-1">
+            {myTeams.map((t) => {
+              const on = dashSel.includes(t);
+              return (
+                <button key={t} onClick={() => updUi((u) => ({ ...u, dashTeams: on ? dashSel.filter((x) => x !== t) : [...dashSel, t] }))}
+                  className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-full border ${on ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-200"}`}>
+                  {t}
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[11px] text-stone-400">{dashSel.length ? `Team: ${dashSel.join(", ")}` : "Geen team gekozen: alle teams waar je toegang toe hebt"}</div>
+          {dashboard(dashSel.length ? dashSel : null)}
+        </>
+      )}
       {view !== "dashboard" && <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2">
         {myTeams.map((t) => (
           <button
