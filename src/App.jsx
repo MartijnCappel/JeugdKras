@@ -802,16 +802,16 @@ export default function KrasApp() {
   async function loadSchemas(userId) {
     const { data, error } = await supabase
       .from("schemas")
-      .select("*, schema_players(player_id), schema_staff(staff_id), schema_items(id,position,label,unit,target)")
+      .select("*, schema_players(player_id), schema_staff(staff_id), schema_items(id,position,label,unit,target,hint)")
       .order("created_at");
     if (error) { flash("Schema's laden mislukt: " + error.message); return; }
     const list = (data || []).map((r) => ({
-      id: r.id, name: r.name, type: r.type, description: r.description || "", endDate: r.end_date || "",
+      id: r.id, name: r.name, type: r.type, description: r.description || "", noteHint: r.note_hint || "", endDate: r.end_date || "",
       specialistId: r.specialist_id, createdAt: r.created_at || "",
       playerIds: (r.schema_players || []).map((x) => x.player_id),
       staffIds: (r.schema_staff || []).map((x) => x.staff_id),
       items: (r.schema_items || []).slice().sort((a, b) => a.position - b.position).map((i) => ({
-        id: i.id, label: i.label, unit: i.unit, target: i.target === "" ? "" : (isNaN(Number(i.target)) ? i.target : Number(i.target)),
+        id: i.id, label: i.label, hint: i.hint || "", unit: i.unit, target: i.target === "" ? "" : (isNaN(Number(i.target)) ? i.target : Number(i.target)),
       })),
     }));
     schemasRef.current = list;
@@ -844,7 +844,7 @@ export default function KrasApp() {
     const oldIds = new Set(oldList.map((x) => x.id));
     const newIds = new Set(newList.map((x) => x.id));
     const itemRows = (sc) => (sc.items || []).map((it, i) => ({
-      schema_id: sc.id, id: String(it.id), position: i, label: it.label || "", unit: it.unit || "", target: it.target === undefined || it.target === null ? "" : String(it.target),
+      schema_id: sc.id, id: String(it.id), position: i, label: it.label || "", hint: it.hint || "", unit: it.unit || "", target: it.target === undefined || it.target === null ? "" : String(it.target),
     }));
     for (const sc of oldList) {
       if (!newIds.has(sc.id)) {
@@ -855,7 +855,7 @@ export default function KrasApp() {
     for (const sc of newList) {
       if (!oldIds.has(sc.id)) {
         const { error } = await supabase.from("schemas").insert({
-          id: sc.id, name: sc.name, type: sc.type || "", description: sc.description || "",
+          id: sc.id, name: sc.name, type: sc.type || "", description: sc.description || "", note_hint: sc.noteHint || "",
           end_date: sc.endDate || null, specialist_id: sc.specialistId,
         });
         if (error) { failed = fail("Schema opslaan mislukt", error); continue; }
@@ -878,6 +878,7 @@ export default function KrasApp() {
       if (sc.name !== o.name) patch.name = sc.name;
       if (sc.type !== o.type) patch.type = sc.type || "";
       if (sc.description !== o.description) patch.description = sc.description || "";
+      if ((sc.noteHint || "") !== (o.noteHint || "")) patch.note_hint = sc.noteHint || "";
       if (sc.endDate !== o.endDate) patch.end_date = sc.endDate || null;
       if (Object.keys(patch).length) {
         const { error } = await supabase.from("schemas").update(patch).eq("id", sc.id);
@@ -4445,7 +4446,7 @@ function Stat({ label, value }) {
 }
 
 // Herbruikbare 5-punts smiley-schaal (mood / vermoeidheid / fysieke toestand / trainingsgevoel).
-function SmileyScale({ title, scale, value, onChange, readOnly, emptyLabel }) {
+function SmileyScale({ title, subtitle, scale, value, onChange, readOnly, emptyLabel }) {
   const current = scale.find((s) => s.v === value) || scale[Math.floor(scale.length / 2)];
   const showEmpty = emptyLabel && !scale.some((s) => s.v === value);
   return (
@@ -4454,6 +4455,7 @@ function SmileyScale({ title, scale, value, onChange, readOnly, emptyLabel }) {
         <div className="text-xs font-semibold text-stone-500">{title}</div>
         <div className="text-xs text-stone-400">{showEmpty ? emptyLabel : current.label}</div>
       </div>
+      {subtitle && <div className="text-xs text-stone-500 mb-1.5 whitespace-pre-line">{subtitle}</div>}
       <div className="flex gap-1.5">
         {scale.map((s) => {
           const selected = value === s.v;
@@ -5691,8 +5693,9 @@ function SchemaFormModal({ title, submitLabel, players, staff = [], teams = [], 
     type: initial?.type || "kracht",
     description: initial?.description || "",
     endDate: initial?.endDate || "",
+    noteHint: initial?.noteHint || "",
   });
-  const [items, setItems] = useState(initial?.items?.length ? initial.items : [{ id: "n1", label: "", unit: "", target: "" }]);
+  const [items, setItems] = useState(initial?.items?.length ? initial.items : [{ id: "n1", label: "", hint: "" }]);
   const [selectedPlayers, setSelectedPlayers] = useState(initial?.playerIds || []);
   const [selectedStaff, setSelectedStaff] = useState(initial?.staffIds || []);
 
@@ -5720,16 +5723,24 @@ function SchemaFormModal({ title, submitLabel, players, staff = [], teams = [], 
             <div className="text-xs font-semibold text-stone-500 mb-1">Onderdelen</div>
             <div className="space-y-2 mb-2">
               {items.map((it, idx) => (
-                <div key={it.id} className="flex gap-1">
-                  <input className="flex-1 border border-stone-300 rounded-lg px-2 py-1.5 text-sm" placeholder="Label" value={it.label} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} />
-                  <input className="w-16 border border-stone-300 rounded-lg px-2 py-1.5 text-sm" placeholder="Eenheid" value={it.unit} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, unit: e.target.value } : x))} />
-                  <input className="w-16 border border-stone-300 rounded-lg px-2 py-1.5 text-sm" placeholder="Doel" value={it.target} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, target: e.target.value } : x))} />
+                <div key={it.id} className="border border-stone-200 rounded-lg p-2 bg-stone-50">
+                  <div className="flex gap-1 mb-1.5">
+                    <input className="flex-1 border border-stone-300 rounded-lg px-2 py-1.5 text-sm bg-white" placeholder="Label" value={it.label} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, label: e.target.value } : x))} />
+                    {items.length > 1 && (
+                      <button type="button" onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-stone-400 px-2" aria-label="Onderdeel verwijderen"><X size={14} /></button>
+                    )}
+                  </div>
+                  <textarea rows={2} className="w-full border border-stone-300 rounded-lg px-2 py-1.5 text-sm bg-white" placeholder="Uitleg bij dit onderdeel" value={it.hint || ""} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, hint: e.target.value } : x))} />
                 </div>
               ))}
             </div>
-            <button onClick={() => setItems([...items, { id: "n" + Date.now(), label: "", unit: "", target: "" }])} className="text-xs text-orange-600 font-semibold mb-4 flex items-center gap-1">
+            <button onClick={() => setItems([...items, { id: "n" + Date.now(), label: "", hint: "" }])} className="text-xs text-orange-600 font-semibold mb-3 flex items-center gap-1">
               <Plus size={12} /> Onderdeel toevoegen
             </button>
+
+            <div className="text-xs font-semibold text-stone-500 mb-1">Uitleg bij de notitie <span className="font-normal text-stone-400">(wordt als voorbeeldtekst getoond)</span></div>
+            <textarea rows={2} className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Bijv. Beschrijf kort hoe de training ging en wat je opviel" value={form.noteHint} onChange={(e) => setForm({ ...form, noteHint: e.target.value })} />
+
 
             <button
               onClick={() => form.name && setStep(2)}
@@ -5819,7 +5830,7 @@ function SchemaDetailScreen({ schema, players, staff = [], teams = [], users = [
         <div className="space-y-2">
           {schema.items.map((it) => (
             <div key={it.id} className="flex justify-between text-sm border-b border-stone-100 pb-1">
-              <span>{it.label}</span>
+              <span>{it.label}{it.hint && <span className="block text-xs text-stone-500 whitespace-pre-line">{it.hint}</span>}</span>
               <span className="text-stone-500">{it.target}{it.unit ? " " + it.unit : ""}</span>
             </div>
           ))}
@@ -5900,6 +5911,7 @@ function SpelerSchemaLogScreen({ schema, onBack, onLog }) {
               <SmileyScale
                 key={it.id}
                 title={it.label + (it.target ? ` · doel: ${it.target}${it.unit ? " " + it.unit : ""}` : "")}
+                subtitle={it.hint}
                 scale={TRAINING_FEEL_SCALE}
                 value={values[it.id]}
                 onChange={(v) => setValues({ ...values, [it.id]: v })}
@@ -5912,7 +5924,7 @@ function SpelerSchemaLogScreen({ schema, onBack, onLog }) {
         <>
           <div className="bg-white rounded-xl p-4 border border-stone-200 mb-3">
             <SmileyScale title="Algemene log score" scale={TRAINING_FEEL_SCALE} value={overallScore} onChange={setOverallScore} />
-            <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mt-3 text-sm" placeholder="Algemene notitie" value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mt-3 text-sm" placeholder={schema.noteHint || "Algemene notitie"} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
           <button disabled={!overallScore} onClick={() => overallScore && onLog(values, note, overallScore)} className={`w-full font-bold py-2.5 rounded-lg ${overallScore ? "bg-orange-600 text-white" : "bg-stone-200 text-stone-400"}`}>
             Loggen in logboek
