@@ -2163,6 +2163,8 @@ export default function KrasApp() {
           {tab === "voortgang" && role === "speler" && (
             <VoortgangScreen
               player={players.find((p) => p.userId === currentUser.id)}
+              currentUserId={currentUser.id}
+              onDeleteLog={(id) => { setLogbook((lb) => lb.filter((l) => l.id !== id)); flash("Logregel verwijderd"); }}
               onAddLog={(entry) => {
                 const me = players.find((p) => p.userId === currentUser.id);
                 setLogbook((lb) => [{ ...entry, id: newId("l"), authorId: currentUser.id, playerId: me.id, author: `${currentUser.firstName} ${currentUser.lastName}` }, ...lb]);
@@ -5078,8 +5080,9 @@ function TrainingLogModal({ training, onClose, onSave }) {
 // Voortgang (speler)
 // ---------------------------------------------------------------------------
 
-function VoortgangScreen({ player, logbook, onUpdate, onAddLog }) {
+function VoortgangScreen({ player, logbook, onUpdate, onAddLog, onDeleteLog, currentUserId }) {
   const [showAdd, setShowAdd] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(null);
   if (!player) return <div className="p-4 text-sm text-stone-400">Geen spelersprofiel gekoppeld.</div>;
   return (
     <div className="p-4 space-y-4">
@@ -5100,11 +5103,25 @@ function VoortgangScreen({ player, logbook, onUpdate, onAddLog }) {
             <div key={l.id} className={`border rounded-lg p-2 text-sm ${logScoreColor(l.score)}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="font-semibold">{l.title}</div>
-                {l.score && <ScoreEmoji scale={TRAINING_FEEL_SCALE} v={l.score} size="w-8 h-8 text-lg shrink-0" />}
+                <div className="flex items-center gap-1">
+                  {l.score && <ScoreEmoji scale={TRAINING_FEEL_SCALE} v={l.score} size="w-8 h-8 text-lg shrink-0" />}
+                  {l.authorId === currentUserId && (
+                    <button onClick={() => setConfirmDel(l.id)} className="opacity-60 p-1" aria-label="Logregel verwijderen"><Trash2 size={14} /></button>
+                  )}
+                </div>
               </div>
               {l.note && <div className="text-xs opacity-80">{l.note}</div>}
               <div className="text-[10px] opacity-70 mt-1 uppercase tracking-wide">{l.type}</div>
               <div className="text-[10px] opacity-70">{l.date}</div>
+              {confirmDel === l.id && (
+                <div className="flex items-center justify-between gap-2 mt-1 pt-2 border-t border-black/10">
+                  <span className="text-xs font-semibold">Deze logregel verwijderen?</span>
+                  <div className="flex gap-1.5">
+                    <button onClick={() => setConfirmDel(null)} className="text-xs font-semibold px-2.5 py-1 rounded-md bg-white/70 text-stone-700">Nee</button>
+                    <button onClick={() => { onDeleteLog(l.id); setConfirmDel(null); }} className="text-xs font-semibold px-2.5 py-1 rounded-md bg-rose-600 text-white">Ja, verwijder</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>
