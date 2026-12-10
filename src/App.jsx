@@ -4918,7 +4918,6 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
     <div className="p-4">
       {schemas.length > 0 && (
         <div className="mb-5">
-          <div className="font-bold text-slate-900 mb-2">Jouw schema's</div>
           <div className="grid grid-cols-3 gap-2">
             {shownSchemas.map((sc) => {
               const Icon = SCHEMA_TYPE_ICON[sc.type] || ClipboardList;
@@ -4939,7 +4938,6 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
           )}
         </div>
       )}
-      <div className="font-bold text-slate-900 mb-3">Jouw trainingen</div>
       <div className="flex items-center justify-between mb-3">
         <button onClick={() => { setWeekAnchor((d) => { const nd = new Date(d); nd.setDate(nd.getDate() - 7); return nd; }); setPickedDay(null); }}><ChevronLeft size={18} /></button>
         <div className="text-center">
