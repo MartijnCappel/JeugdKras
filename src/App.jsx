@@ -2009,6 +2009,7 @@ export default function KrasApp() {
               assigned={assignedSchemas}
               seenSchemaIds={seenSchemaIds}
               changedSchemaIds={changedSchemaIds}
+              logbook={logbook}
               onFill={(id) => { rememberScroll(); setFillSchemaId(id); }}
               onOpen={(id) => { rememberScroll(); setDetailSchemaId(id); }}
               onCreate={(s) => {
@@ -5572,8 +5573,13 @@ function ModulesScreen({ player, onUpdate }) {
 // Schema's — specialist
 // ---------------------------------------------------------------------------
 
-function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate, seenSchemaIds = [], changedSchemaIds = new Set() }) {
+function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate, seenSchemaIds = [], changedSchemaIds = new Set(), logbook = [] }) {
   const [showCreate, setShowCreate] = useState(false);
+  // Meest recent = laatst aangemaakt of laatst gelogd door iemand
+  const lastActivity = (sc) => [(sc.createdAt || "").slice(0, 10), ...logbook.filter((l) => l.schemaId === sc.id).map((l) => l.date || "")].reduce((m, d) => (d > m ? d : m), "");
+  const recent = (list) => list.slice().sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  schemas = recent(schemas);
+  assigned = recent(assigned);
   const ownerName = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "onbekend"; };
   return (
     <div className="p-4">
