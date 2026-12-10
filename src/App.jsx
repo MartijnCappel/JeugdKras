@@ -607,6 +607,12 @@ export default function KrasApp() {
   const [authReady, setAuthReady] = useState(!BACKEND);
   // Tijdelijke wachtwoorden na een reset, per gebruiker, zichtbaar voor wie mag resetten.
   const [tempPasswords, setTempPasswords] = useState({});
+  const [loginEvents, setLoginEvents] = useState([]);
+  useEffect(() => {
+    if (!BACKEND || tab !== "team" || activeRole !== "coordinator") return;
+    loadLoginEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, activeRole]);
   // Volgend seizoen per speler (alleen coordinator en gekoppelde trainer/begeleider)
   const [nextSeason, setNextSeason] = useState({});
   const [flowRowsDb, setFlowRowsDb] = useState([]);
@@ -766,7 +772,7 @@ export default function KrasApp() {
       trainerIds: (r.training_trainers || []).map((x) => x.staff_id),
       playerIds: (r.training_players || []).map((x) => x.player_id),
       attendance: Object.fromEntries((r.training_attendance || []).map((x) => [x.player_id, x.status])),
-      chat: (r.training_messages || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).map((m) => ({ from: m.sender_id, text: m.text })),
+      chat: (r.training_messages || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).map((m) => ({ from: m.sender_id, text: m.text, at: m.created_at })),
     }));
     trainingsRef.current = list;
     setTrainingsState(list);
@@ -1061,6 +1067,12 @@ export default function KrasApp() {
     if (data) setTempPasswords(Object.fromEntries(data.map((x) => [x.user_id, x.password])));
   }
 
+  async function loadLoginEvents() {
+    const since = new Date(); since.setDate(since.getDate() - 8);
+    const { data } = await supabase.from("login_events").select("at").gte("at", since.toISOString()).limit(5000);
+    if (data) setLoginEvents(data);
+  }
+
   function randomPassword() {
     const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const bytes = crypto.getRandomValues(new Uint8Array(10));
@@ -1342,6 +1354,12 @@ export default function KrasApp() {
     }
     setAuthNotice("");
     sessionUserRef.current = session.user.id;
+    try {
+      if (!sessionStorage.getItem("kras_login_logged_" + session.user.id)) {
+        sessionStorage.setItem("kras_login_logged_" + session.user.id, "1");
+        supabase.from("login_events").insert({ user_id: session.user.id }).then(() => {}, () => {});
+      }
+    } catch (e) { /* ignore */ }
     await loadAll(me.id);
     const first = mapProfile(me).roles[0];
     setCurrentUserId(me.id);
@@ -1768,6 +1786,7 @@ export default function KrasApp() {
               teams={teams}
               assignedTeams={(currentUser && staffTeams[currentUser.id]) || []}
               isCoordinator={role === "coordinator"}
+              dashboard={role === "coordinator" ? <TeamDashboard users={users} players={players} trainings={trainings} logbook={logbook} conversations={conversations} tempPasswords={tempPasswords} loginEvents={loginEvents} /> : null}
               onMove={moveTeamPlayer}
               canSeeTvs={role === "trainer" || role === "specialist" || role === "coordinator"}
               canEditTvs={role === "trainer" || role === "specialist" || role === "coordinator"}
@@ -1934,7 +1953,7 @@ export default function KrasApp() {
               }}
               onSendMessage={(text) => {
                 setTrainings((ts) =>
-                  ts.map((t) => (t.id === detailTrainingId ? { ...t, chat: [...(t.chat || []), { from: currentUser.id, text }] } : t))
+                  ts.map((t) => (t.id === detailTrainingId ? { ...t, chat: [...(t.chat || []), { from: currentUser.id, text, at: new Date().toISOString() }] } : t))
                 );
               }}
               onUpdateTraining={(changes, scope) => {
@@ -1964,7 +1983,7 @@ export default function KrasApp() {
                   ts.map((t) => {
                     const inScope = scope === "series" && base.seriesId ? t.seriesId === base.seriesId : t.id === detailTrainingId;
                     if (!inScope) return t;
-                    return { ...t, cancelled: true, chat: [...(t.chat || []), { from: currentUser.id, text: message }] };
+                    return { ...t, cancelled: true, chat: [...(t.chat || []), { from: currentUser.id, text: message, at: new Date().toISOString() }] };
                   })
                 );
                 flash(scope === "series" ? "Trainingenreeks geannuleerd" : "Training geannuleerd");
@@ -2118,7 +2137,7 @@ export default function KrasApp() {
               }}
               onSendTrainingMessage={(trainingId, text) => {
                 setTrainings((ts) =>
-                  ts.map((t) => (t.id === trainingId ? { ...t, chat: [...(t.chat || []), { from: currentUser.id, text }] } : t))
+                  ts.map((t) => (t.id === trainingId ? { ...t, chat: [...(t.chat || []), { from: currentUser.id, text, at: new Date().toISOString() }] } : t))
                 );
               }}
               onLogTraining={(trainingId, mood, note) => {
@@ -2216,7 +2235,7 @@ export default function KrasApp() {
               onSend={(text) => {
                 setConversations((cs) =>
                   cs.map((c) =>
-                    c.id === activeConvoId ? { ...c, messages: [...c.messages, { from: currentUser.id, text, time: "nu" }] } : c
+                    c.id === activeConvoId ? { ...c, messages: [...c.messages, { from: currentUser.id, text, time: "nu", at: new Date().toISOString() }] } : c
                   )
                 );
               }}
@@ -3094,7 +3113,78 @@ function teamSex(name) {
 const POS_ABBR = { linkerhoek: "LH", linkeropbouw: "LO", midopbouw: "MO", middenopbouw: "MO", rechteropbouw: "RO", rechterhoek: "RH", cirkel: "Ci", keeper: "Ke" };
 const posAbbr = (name) => POS_ABBR[(name || "").toLowerCase().replace(/\s+/g, "")] || name;
 
-function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isCoordinator, onOpen, onMove, onSetPosition, canSeeTvs = false, canEditTvs = false, onSetTvs, ui, setUi }) {
+// ---------------------------------------------------------------------------
+// Dashboard (coördinator)
+// ---------------------------------------------------------------------------
+function TeamDashboard({ users, players, trainings, logbook, conversations, tempPasswords = {}, loginEvents = [] }) {
+  const ws = startOfWeek(new Date());
+  const we = new Date(ws); we.setDate(we.getDate() + 6);
+  const wsISO = toISODateLocal(ws), weISO = toISODateLocal(we);
+  const inWeek = (d) => !!d && d.slice(0, 10) >= wsISO && d.slice(0, 10) <= weISO;
+  const STAFF_ROLES = ["coordinator", "trainer", "begeleider", "specialist"];
+  const staff = users.filter((u) => u.status === "actief" && getRoles(u).some((r) => STAFF_ROLES.includes(r)));
+  const playerUsers = players.filter((p) => p.userId);
+  const tempStaff = staff.filter((u) => tempPasswords[u.id]).length;
+  const tempPlayers = playerUsers.filter((p) => tempPasswords[p.userId]).length;
+  const weekTrainings = trainings.filter((t) => inWeek(t.date) && !t.cancelled);
+  const att = (status) => weekTrainings.reduce((n, t) => n + Object.values(t.attendance || {}).filter((v) => v === status).length, 0);
+  const weekLogs = logbook.filter((l) => inWeek(l.date));
+  const chatMsgs = [...conversations.flatMap((c) => c.messages), ...trainings.flatMap((t) => t.chat || [])].filter((m) => inWeek(m.at)).length;
+  const goalsMade = players.reduce((n, p) => n + (p.goals || []).filter((g) => inWeek(g.createdAt)).length, 0);
+  const logins = loginEvents.filter((e) => inWeek(e.at)).length;
+
+  const Tile = ({ label, value, sub }) => (
+    <div className="bg-white rounded-xl border border-stone-200 p-3">
+      <div className="text-2xl font-bold text-slate-900">{value}</div>
+      <div className="text-xs text-stone-500">{label}</div>
+      {sub && <div className="text-[11px] text-stone-400 mt-0.5">{sub}</div>}
+    </div>
+  );
+  const Scores = ({ title, field }) => (
+    <div className="bg-white rounded-xl border border-stone-200 p-3 mb-2">
+      <div className="text-xs font-semibold text-slate-900 mb-2">{title}</div>
+      <div className="grid grid-cols-5 gap-1 text-center">
+        {[1, 2, 3, 4, 5].map((v) => (
+          <div key={v}>
+            <ScoreEmoji scale={TRAINING_FEEL_SCALE} v={v} size="w-8 h-8 text-lg mx-auto" />
+            <div className="text-sm font-bold text-slate-900 mt-1">{players.filter((p) => p[field] === v).length}</div>
+          </div>
+        ))}
+      </div>
+      <div className="text-[11px] text-stone-400 mt-2">Geen score: {players.filter((p) => !p[field]).length}</div>
+    </div>
+  );
+  const Head = ({ children }) => <div className="text-[11px] uppercase font-semibold text-stone-400 mt-4 mb-2">{children}</div>;
+  return (
+    <div>
+      <Head>Aanmeldingen</Head>
+      <div className="grid grid-cols-2 gap-2">
+        <Tile label="Stafleden aangemeld" value={`${staff.length - tempStaff} / ${staff.length}`} sub={`${tempStaff} met tijdelijk wachtwoord`} />
+        <Tile label="Spelers aangemeld" value={`${playerUsers.length - tempPlayers} / ${playerUsers.length}`} sub={`${tempPlayers} met tijdelijk wachtwoord`} />
+      </div>
+      <Head>Deze week ({ws.getDate()}/{ws.getMonth() + 1} – {we.getDate()}/{we.getMonth() + 1})</Head>
+      <div className="grid grid-cols-2 gap-2 mb-2">
+        <Tile label="Aantal log ins" value={logins} />
+        <Tile label="Aantal trainingen" value={weekTrainings.length} />
+        <Tile label="Aanmeldingen" value={att("aanwezig")} />
+        <Tile label="Afmeldingen" value={att("afwezig")} />
+      </div>
+      <Scores title="Mood (aantal spelers per score)" field="mood" />
+      <Scores title="Vermoeidheid (aantal spelers per score)" field="fatigue" />
+      <Scores title="Blessures / fysieke toestand (aantal spelers per score)" field="physicalCondition" />
+      <div className="grid grid-cols-2 gap-2 mt-2">
+        <Tile label="Schema's gelogd" value={weekLogs.filter((l) => l.type === "schema").length} />
+        <Tile label="Trainingen gelogd" value={weekLogs.filter((l) => l.type === "training").length} />
+        <Tile label="Andere logs gemaakt" value={weekLogs.filter((l) => l.type !== "schema" && l.type !== "training").length} />
+        <Tile label="Leerdoelen gemaakt" value={goalsMade} />
+        <Tile label="Berichten verstuurd" value={chatMsgs} />
+      </div>
+      <div className="text-[11px] text-stone-400 mt-3">Mood, vermoeidheid en blessures zijn de huidige scores van alle spelers; de rest telt alleen deze week (maandag t/m zondag).</div>
+    </div>
+  );
+}
+
+function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isCoordinator, onOpen, onMove, onSetPosition, canSeeTvs = false, canEditTvs = false, onSetTvs, ui, setUi, dashboard = null }) {
   const derived = [...new Set(players.flatMap((p) => p.teams || []))].sort();
   const myTeams = isCoordinator ? teams : BACKEND || assignedTeams.length ? assignedTeams : derived;
   const [localUi, setLocalUi] = useState({ view: "seizoen", picked: null });
@@ -3267,7 +3357,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
   return (
     <div className="p-3">
       <button onClick={() => setHelpOpen((v) => !v)} className="w-full flex items-center justify-between gap-2 text-left mb-1" aria-label="Uitleg tonen of verbergen">
-        <span className="font-bold text-slate-900">{view === "positie" ? "Teamoverzicht per positie" : view === "persona" ? "Teamoverzicht persona's" : "Teamoverzicht volgend seizoen"}</span>
+        <span className="font-bold text-slate-900">{view === "dashboard" ? "Dashboard" : view === "positie" ? "Teamoverzicht per positie" : view === "persona" ? "Teamoverzicht persona's" : "Teamoverzicht volgend seizoen"}</span>
         <ChevronRightIcon size={16} className={`text-orange-500 shrink-0 transition-transform ${helpOpen ? "rotate-90" : ""}`} />
       </button>
       {helpOpen && <div className="text-[11px] text-stone-400 mb-2">
@@ -3275,11 +3365,12 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
       </div>}
       {helpOpen && multiView && <div className="text-[11px] text-stone-400 mb-1">Je kunt meerdere teams tegelijk kiezen.</div>}
       <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden mb-2 text-xs font-semibold">
-        {[["seizoen", "Volgend seizoen"], ["positie", "Per positie"], ...(canSeeTvs ? [["persona", "Persona's"]] : [])].map(([k, l]) => (
+        {[["seizoen", "Volgend seizoen"], ["positie", "Per positie"], ...(canSeeTvs ? [["persona", "Persona's"]] : []), ...(dashboard ? [["dashboard", "Dashboard"]] : [])].map(([k, l]) => (
           <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 ${view === k ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}>{l}</button>
         ))}
       </div>
-      <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2">
+      {view === "dashboard" && dashboard}
+      {view !== "dashboard" && <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2">
         {myTeams.map((t) => (
           <button
             key={t}
@@ -3292,7 +3383,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
             {t}
           </button>
         ))}
-      </div>
+      </div>}
 
       {view === "seizoen" && (
         <>
