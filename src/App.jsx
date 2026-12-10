@@ -3711,13 +3711,16 @@ function GrowScreen({ player, onUpdateGoals }) {
   const [openGoal, setOpenGoal] = useState(null);
   const [pickRag, setPickRag] = useState(null);
   const [warn, setWarn] = useState(null);
+  const [maxPopup, setMaxPopup] = useState(false);
   if (!player) return <div className="p-4 text-sm text-stone-400">Geen spelersprofiel gekoppeld.</div>;
   const toggle = (k) => setOpenKeys((o) => ({ ...o, [k]: !o[k] }));
   const sel = GROW_COMPONENTS.find((c) => c.key === selected);
   const save = (next) => onUpdateGoals(next);
   const update = (id, ch) => save(goals.map((g) => (g.id === id ? { ...g, ...ch } : g)));
   const open = goals.filter((g) => !g.closed).slice().reverse();
-  const closed = goals.filter((g) => g.closed).slice().reverse();
+  const closed = goals.filter((g) => g.closed).slice().sort((a, b) => String(b.closedAt || "").localeCompare(String(a.closedAt || "")));
+  const MAX_OPEN = 3;
+  const tryNew = () => { if (open.length >= MAX_OPEN) setMaxPopup(true); else setShowForm(true); };
 
   const chip = (c) => (
     <button key={c.key} onClick={() => { setSelected(c.key); setLastPicked(c.key); }}
@@ -3735,6 +3738,7 @@ function GrowScreen({ player, onUpdateGoals }) {
         <button onClick={() => setOpenGoal(openGoal === g.id ? null : g.id)} className="flex-1 min-w-0 text-left">
           <div className="text-sm font-semibold text-slate-900">{g.componentLabel}</div>
           <div className="text-xs text-stone-500 line-clamp-2">{g.goal}</div>
+          {g.closed && g.closedAt && <div className="text-[11px] text-stone-400 mt-0.5">Gesloten op {new Date(g.closedAt).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}</div>}
         </button>
         <ChevronRightIcon size={16} className={`text-stone-300 mt-1 shrink-0 transition-transform ${openGoal === g.id ? "rotate-90" : ""}`} />
       </div>
@@ -3755,9 +3759,9 @@ function GrowScreen({ player, onUpdateGoals }) {
           ))}
           <div className="flex gap-2 pt-1">
             {g.closed ? (
-              <button onClick={() => update(g.id, { closed: false })} className="text-xs font-semibold bg-stone-100 text-slate-700 rounded-lg px-3 py-1.5">Heropenen</button>
+              <button onClick={() => { if (open.length >= MAX_OPEN) setMaxPopup(true); else update(g.id, { closed: false, closedAt: null }); }} className="text-xs font-semibold bg-stone-100 text-slate-700 rounded-lg px-3 py-1.5">Heropenen</button>
             ) : (
-              <button onClick={() => { if (!g.rag) { setPickRag(g.id); setWarn(g.id); } else update(g.id, { closed: true }); }}
+              <button onClick={() => { if (!g.rag) { setPickRag(g.id); setWarn(g.id); } else update(g.id, { closed: true, closedAt: new Date().toISOString() }); }}
                 className="text-xs font-semibold bg-slate-800 text-white rounded-lg px-3 py-1.5">Afsluiten</button>
             )}
             <button onClick={() => { if (confirm("Dit leerdoel verwijderen?")) save(goals.filter((x) => x.id !== g.id)); }} className="text-xs font-semibold text-rose-700 bg-rose-50 rounded-lg px-3 py-1.5">Verwijderen</button>
@@ -3816,26 +3820,38 @@ function GrowScreen({ player, onUpdateGoals }) {
               <button onClick={() => setSelected(null)} aria-label="Sluiten"><X size={18} /></button>
             </div>
             <div className="text-sm text-slate-700">{sel.hint}</div>
-            <button onClick={() => { setShowForm(true); setSelected(null); }} className="mt-4 w-full bg-orange-600 text-white text-sm font-semibold py-2 rounded-lg">
+            <button onClick={() => { tryNew(); setSelected(null); }} className="mt-4 w-full bg-orange-600 text-white text-sm font-semibold py-2 rounded-lg">
               Leerdoel hierbij toevoegen
             </button>
           </div>
         </div>
       )}
 
-      <button onClick={() => setShowForm(true)} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-1">
+      <button onClick={tryNew} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-1">
         <Plus size={16} /> Leerdoel toevoegen
       </button>
 
       <div>
-        <div className="font-bold text-slate-900 mb-2">Mijn doelstellingen</div>
-        {goals.length === 0 && <div className="text-sm text-stone-400">Je hebt nog geen leerdoelen.</div>}
-        <div className="space-y-2">
-          {open.map(goalCard)}
-          {closed.length > 0 && open.length > 0 && <div className="text-[11px] uppercase font-semibold text-stone-400 pt-2">Afgesloten</div>}
-          {closed.map(goalCard)}
-        </div>
+        <div className="font-bold text-slate-900 mb-2">Open leerdoelen <span className="text-xs font-normal text-stone-400">({open.length}/{MAX_OPEN})</span></div>
+        {open.length === 0 && <div className="text-sm text-stone-400">Je hebt geen open leerdoelen.</div>}
+        <div className="space-y-2">{open.map(goalCard)}</div>
+        {closed.length > 0 && (
+          <>
+            <div className="font-bold text-slate-900 mt-5 mb-2">Gesloten leerdoelen <span className="text-xs font-normal text-stone-400">({closed.length})</span></div>
+            <div className="space-y-2">{closed.map(goalCard)}</div>
+          </>
+        )}
       </div>
+
+      {maxPopup && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setMaxPopup(false)}>
+          <div className="bg-white w-full max-w-sm rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="font-bold text-slate-900 mb-2">Maximaal 3 open leerdoelen</div>
+            <div className="text-sm text-slate-700">Richt je maximaal op 3 leerdoelen tegelijk. Wil je een nieuw leerdoel starten, sluit dan eerst een oud leerdoel af.</div>
+            <button onClick={() => setMaxPopup(false)} className="mt-4 w-full bg-orange-600 text-white text-sm font-semibold py-2 rounded-lg">Begrepen</button>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <GrowGoalModal
