@@ -406,7 +406,6 @@ const TABS = {
     { key: "eigen", label: "Agenda", icon: Calendar },
     { key: "voortgang", label: "Logboek", icon: TrendingUp },
     { key: "grow", label: "GROW", icon: Sprout },
-    { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "modules", label: "Programma", icon: Layers },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
@@ -2062,7 +2061,7 @@ export default function KrasApp() {
           {tab === "schemas" && role === "speler" && detailSchemaId && (
             <SpelerSchemaLogScreen
               schema={schemas.find((s) => s.id === detailSchemaId)}
-              onBack={() => setDetailSchemaId(null)}
+              onBack={() => { setDetailSchemaId(null); setTab("eigen"); }}
               onLog={(values, note, overallScore) => {
                 const schema = schemas.find((s) => s.id === detailSchemaId);
                 const parts = schema.items
@@ -2089,6 +2088,7 @@ export default function KrasApp() {
                 ]);
                 flash("Schema gelogd in je logboek");
                 setDetailSchemaId(null);
+                setTab("eigen");
               }}
             />
           )}
