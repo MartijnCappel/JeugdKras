@@ -4206,8 +4206,9 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
             <Plus size={14} /> Nieuw
           </button>
         </div>
+        <LogFilter logbook={logbook}>{(shownLogs) => (
         <div className="space-y-2">
-          {logbook.map((l) => (
+          {shownLogs.map((l) => (
             <div key={l.id} className={`border rounded-lg p-2 text-sm ${logScoreColor(l.score)}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="font-semibold">{l.title}</div>
@@ -4242,6 +4243,7 @@ function SpelerDetailScreen({ player, users, viewerId, tempPassword, onResetPass
             </div>
           ))}
         </div>
+        )}</LogFilter>
       </div>
 
       </>
@@ -5214,6 +5216,46 @@ function TrainingLogModal({ training, onClose, onSave }) {
 // ---------------------------------------------------------------------------
 // Voortgang (speler)
 // ---------------------------------------------------------------------------
+
+// Zoekveld + sorteerknop voor logregels (render-prop: children(gefilterde lijst))
+function LogFilter({ logbook, children }) {
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("datum");
+  const [menu, setMenu] = useState(false);
+  const SORTS = [["datum", "Datum (nieuwste eerst)"], ["alfa", "Alfabetisch (A–Z)"], ["rag", "RAG (laagste score eerst)"], ["soort", "Soort"]];
+  const q = query.trim().toLowerCase();
+  const byDate = (a, b) => String(b.date || "").localeCompare(String(a.date || ""));
+  const shown = logbook
+    .filter((l) => !q || [l.title, l.note, l.type, l.date, l.author].some((x) => String(x || "").toLowerCase().includes(q)))
+    .slice()
+    .sort((a, b) => {
+      if (sort === "alfa") return String(a.title || "").localeCompare(String(b.title || ""), "nl", { sensitivity: "base" });
+      if (sort === "rag") return (a.score || 99) - (b.score || 99) || byDate(a, b);
+      if (sort === "soort") return String(a.type || "").localeCompare(String(b.type || ""), "nl") || byDate(a, b);
+      return byDate(a, b);
+    });
+  return (
+    <>
+      <div className="flex gap-2 mb-2 relative">
+        <button onClick={() => setMenu((v) => !v)} aria-label="Sorteren" className="shrink-0 border border-stone-300 bg-white rounded-lg px-2.5 flex items-center text-stone-600">
+          <ArrowUpDown size={16} />
+        </button>
+        {menu && (
+          <div className="absolute left-0 top-full mt-1 z-20 bg-white border border-stone-200 rounded-lg shadow-lg py-1 w-56">
+            {SORTS.map(([k, l]) => (
+              <button key={k} onClick={() => { setSort(k); setMenu(false); }} className={`w-full text-left text-sm px-3 py-2 flex items-center justify-between ${sort === k ? "font-semibold text-orange-600" : "text-slate-800"}`}>
+                {l}{sort === k && <Check size={14} />}
+              </button>
+            ))}
+          </div>
+        )}
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Zoeken in logboek" className="flex-1 min-w-0 border border-stone-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+      {shown.length === 0 && <div className="text-sm text-stone-400">{logbook.length ? "Niets gevonden." : "Nog geen logregels."}</div>}
+      {children(shown)}
+    </>
+  );
+}
 
 function VoortgangScreen({ player, logbook, onUpdate, onAddLog, onDeleteLog, currentUserId }) {
   const [showAdd, setShowAdd] = useState(false);
