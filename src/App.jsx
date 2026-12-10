@@ -3374,7 +3374,7 @@ function TeamOverviewScreen({ rows, players, teams = [], assignedTeams = [], isC
       </div>}
       {helpOpen && multiView && <div className="text-[11px] text-stone-400 mb-1">Je kunt meerdere teams tegelijk kiezen.</div>}
       <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden mb-2 text-xs font-semibold">
-        {[["seizoen", "Volgend seizoen"], ["positie", "Per positie"], ...(canSeeTvs ? [["persona", "Persona's"]] : []), ...(dashboard ? [["dashboard", "Dashboard"]] : [])].map(([k, l]) => (
+        {[["seizoen", "Volgend seizoen"], ["positie", "Positie"], ...(canSeeTvs ? [["persona", "Persona's"]] : []), ...(dashboard ? [["dashboard", "Dashboard"]] : [])].map(([k, l]) => (
           <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 ${view === k ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}>{l}</button>
         ))}
       </div>
