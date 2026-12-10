@@ -3741,11 +3741,11 @@ function GrowGoalModal({ initialKey, onClose, onSave }) {
     </div>
   );
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center">
-      <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-4 max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-3">
+    <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-4 max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3 sticky -top-4 -mt-4 pt-4 pb-2 bg-white z-10">
           <div className="font-bold text-slate-900">Nieuw leerdoel</div>
-          <button onClick={onClose}><X size={18} /></button>
+          <button onClick={onClose} aria-label="Sluiten" className="p-1"><X size={20} /></button>
         </div>
         <div className="mb-3">
           <div className="text-xs font-semibold text-stone-500 mb-1">Component</div>
@@ -3766,6 +3766,7 @@ function GrowGoalModal({ initialKey, onClose, onSave }) {
           className={`w-full text-sm font-semibold py-2.5 rounded-lg ${ok ? "bg-orange-600 text-white" : "bg-stone-200 text-stone-400"}`}>
           Leerdoel opslaan
         </button>
+        <button onClick={onClose} className="w-full mt-2 text-sm font-semibold py-2.5 rounded-lg bg-stone-100 text-slate-700">Annuleren</button>
       </div>
     </div>
   );
