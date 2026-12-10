@@ -3762,11 +3762,13 @@ function GrowGoalModal({ initialKey, onClose, onSave }) {
         {area("reality", "R – Reality (De situatie nu)", "Wat lukt al goed en wat is nog lastig?")}
         {area("options", "O – Options (Mogelijkheden)", "Welke manieren zijn er om je doel te halen?")}
         {area("will", "W – Will (Actieplan)", "Welke stappen ga je zetten en wanneer begin je?")}
+        <div className="flex gap-2">
+        <button onClick={onClose} className="flex-1 text-sm font-semibold py-2.5 rounded-lg bg-stone-100 text-slate-700">Annuleren</button>
         <button disabled={!ok} onClick={() => onSave({ componentKey: key, componentLabel: comp.label, goal: f.goal.trim(), reality: f.reality.trim(), options: f.options.trim(), will: f.will.trim() })}
-          className={`w-full text-sm font-semibold py-2.5 rounded-lg ${ok ? "bg-orange-600 text-white" : "bg-stone-200 text-stone-400"}`}>
+          className={`flex-1 text-sm font-semibold py-2.5 rounded-lg ${ok ? "bg-orange-600 text-white" : "bg-stone-200 text-stone-400"}`}>
           Leerdoel opslaan
         </button>
-        <button onClick={onClose} className="w-full mt-2 text-sm font-semibold py-2.5 rounded-lg bg-stone-100 text-slate-700">Annuleren</button>
+        </div>
       </div>
     </div>
   );
