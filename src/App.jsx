@@ -2269,7 +2269,7 @@ export default function KrasApp() {
         </div>
 
         {/* Bottom tab bar (op een laptop een zijbalk) */}
-        <div className="shrink-0 bg-white border-t border-stone-200 flex z-30 lg:order-1 lg:flex-col lg:w-56 lg:border-t-0 lg:border-r lg:py-3 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <TabBarScroller className="shrink-0 bg-white border-t border-stone-200 flex z-30 lg:order-1 lg:flex-col lg:w-56 lg:border-t-0 lg:border-r lg:py-3 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.key;
@@ -2297,7 +2297,7 @@ export default function KrasApp() {
               </button>
             );
           })}
-        </div>
+        </TabBarScroller>
 
         {toast && (
           <div className="absolute bottom-20 lg:bottom-8 left-1/2 lg:left-[60%] -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2 rounded-full shadow-lg z-40">
@@ -5665,6 +5665,29 @@ function FillDots({ n, className = "" }) {
       {[...Array(5)].map((_, i) => <span key={i} className={`w-1.5 h-1.5 rounded-full ${i < shown ? "bg-orange-500" : "bg-stone-200"}`} />)}
       <span className="text-[10px] font-semibold text-stone-500 ml-1">{n}×</span>
     </span>
+  );
+}
+
+// Tabbalk met oranje driehoekje aan de kant waar nog naartoe gescrold kan worden
+function TabBarScroller({ className = "", children }) {
+  const ref = useRef(null);
+  const [edge, setEdge] = useState({ left: false, right: false });
+  const update = () => {
+    const el = ref.current;
+    if (!el) return;
+    setEdge({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  };
+  useEffect(() => {
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [children]);
+  return (
+    <div className="relative shrink-0 z-30 lg:order-1 lg:contents">
+      <div ref={ref} onScroll={update} className={className} style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>{children}</div>
+      {edge.left && <div aria-hidden className="lg:hidden pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-r-[9px] border-r-orange-500" />}
+      {edge.right && <div aria-hidden className="lg:hidden pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[9px] border-l-orange-500" />}
+    </div>
   );
 }
 
