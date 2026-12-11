@@ -3746,9 +3746,15 @@ function AssistentScreen() {
       <div className="bg-white rounded-xl border border-stone-200 p-4">
         <div className="flex items-center gap-3 mb-2">
           <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Sparkles size={20} /></div>
-          <div className="font-bold text-slate-900">Staf Assistent Kras Volendam</div>
+          <div className="font-bold text-slate-900">AI Assistent voor de staf van Kras Volendam</div>
         </div>
-        <p className="text-sm text-slate-700 mb-4">Chat met de Gemini Notebook van HV KRAS Volendam en stel je vragen aan de Staf Assistent. Je logt in met je eigen Google-account.</p>
+        <p className="text-sm text-slate-700 mb-3">Als je een Google-account hebt kun je gebruik maken van de AI assistent die we aan het ontwikkelen zijn.</p>
+        <ul className="text-sm text-slate-700 mb-3 list-disc pl-5 space-y-1">
+          <li>Vraag een training voor je voor te bereiden met een bepaald onderwerp</li>
+          <li>Spar over het organiseren van een toernooi</li>
+          <li>Vraag een document te maken met algemene voedingstips</li>
+        </ul>
+        <p className="text-sm text-slate-700 mb-4">Let op, we zijn nog maar net bezig en uiteindelijk bepaal jij of de kwaliteit goed genoeg is of niet!!!</p>
         <a href={STAF_ASSISTENT_URL} target="_blank" rel="noopener noreferrer" className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-2">
           Open Staf Assistent <ExternalLink size={16} />
         </a>
