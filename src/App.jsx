@@ -2630,6 +2630,11 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
                 <div>
                   <div className="font-semibold text-sm text-slate-900">{p.name}</div>
                   <div className="text-xs text-stone-500">{p.positions.join(", ")}</div>
+                  {p.physicalCondition <= 2 && (
+                    <div className="text-xs text-rose-700 mt-0.5">
+                      Fit: {p.injury?.fit != null && p.injury.fit !== "" ? `${p.injury.fit}%` : "–"} · RTT: {fmtShort(p.injury?.rtt)} · RTP: {fmtShort(p.injury?.rtp)}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 text-lg">
                   <ScoreEmoji scale={MOOD_SCALE} v={p.mood} title="Mood" />
