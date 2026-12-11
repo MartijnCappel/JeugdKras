@@ -5174,6 +5174,7 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
                   {unread && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
                   <Icon size={26} />
                   <span className="text-[11px] font-semibold leading-tight text-slate-800 text-center line-clamp-2 break-words w-full">{sc.name}</span>
+                  <FillDots n={schemaLogs.filter((l) => l.schemaId === sc.id).length} />
                 </button>
               );
             })}
@@ -5656,6 +5657,17 @@ function ModulesScreen({ player, onUpdate }) {
 // Schema's — specialist
 // ---------------------------------------------------------------------------
 
+// Visuele teller: hoe vaak is iets ingevuld (bolletjes, max 5, daarna "+")
+function FillDots({ n, className = "" }) {
+  const shown = Math.min(n, 5);
+  return (
+    <span className={`inline-flex items-center gap-0.5 ${className}`} title={`${n}× ingevuld`}>
+      {[...Array(5)].map((_, i) => <span key={i} className={`w-1.5 h-1.5 rounded-full ${i < shown ? "bg-orange-500" : "bg-stone-200"}`} />)}
+      <span className="text-[10px] font-semibold text-stone-500 ml-1">{n}×</span>
+    </span>
+  );
+}
+
 function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate, seenSchemaIds = [], changedSchemaIds = new Set(), logbook = [] }) {
   const [showCreate, setShowCreate] = useState(false);
   // Meest recent = laatst aangemaakt of laatst gelogd door iemand
@@ -5716,6 +5728,23 @@ function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, s
                 <div className="font-semibold text-sm text-slate-900">{s.name}</div>
                 <div className="text-xs text-stone-500 truncate">{s.playerIds.length} speler(s){(s.staffIds || []).length ? ` + ${s.staffIds.length} staf` : ""}{names ? ` · ${names}` : ""} · {s.items.length} onderdelen</div>
                 {isCoordinator && s.specialistId !== currentUserId && <div className="text-[11px] text-stone-400">door {ownerName(s.specialistId)}</div>}
+                {(() => {
+                  const logs = logbook.filter((l) => l.schemaId === s.id);
+                  const who = new Set(logs.map((l) => l.playerId));
+                  const done = (s.playerIds || []).filter((id) => who.has(id)).length;
+                  const total = (s.playerIds || []).length;
+                  return (
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <FillDots n={logs.length} />
+                      {total > 0 && (
+                        <span className="flex items-center gap-1 flex-1 min-w-0" title={`${done} van ${total} spelers hebben het ingevuld`}>
+                          <span className="flex-1 h-1.5 bg-stone-200 rounded-full overflow-hidden"><span className="block h-full bg-orange-500" style={{ width: `${Math.round((done / total) * 100)}%` }} /></span>
+                          <span className="text-[10px] text-stone-500 shrink-0">{done}/{total} spelers</span>
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
               {expired && <span className="text-[10px] uppercase font-semibold text-rose-700 bg-rose-100 px-2 py-1 rounded-full shrink-0">Verlopen</span>}
               <ChevronRightIcon size={16} className="text-stone-300 shrink-0" />
