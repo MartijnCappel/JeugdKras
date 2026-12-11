@@ -753,7 +753,7 @@ export default function KrasApp() {
       teams: (r.player_teams || []).map((x) => x.teams && x.teams.name).filter(Boolean),
       coachIds: (r.player_coaches || []).map((x) => x.staff_id),
       mood: r.mood, fatigue: r.fatigue, physicalCondition: r.physical_condition,
-      modules: r.modules || [], weekProgram: r.week_program || [], tvs: r.tvs || {}, scores: r.scores || {}, goals: r.goals || [],
+      modules: r.modules || [], weekProgram: r.week_program || [], tvs: r.tvs || {}, scores: r.scores || {}, goals: r.goals || [], injury: r.injury || {},
     }));
     playersRef.current = list;
     setPlayersState(list);
@@ -1285,6 +1285,7 @@ export default function KrasApp() {
       if (!same(p.tvs || {}, o.tvs || {})) patch.tvs = p.tvs || {};
       if (!same(p.scores || {}, o.scores || {})) patch.scores = p.scores || {};
       if (!same(p.goals || [], o.goals || [])) patch.goals = p.goals || [];
+      if (!same(p.injury || {}, o.injury || {})) patch.injury = p.injury || {};
       if (Object.keys(patch).length) {
         const { error } = await supabase.from("players").update(patch).eq("id", p.id);
         if (error) { flash("Opslaan mislukt: " + error.message); failed = true; }
@@ -3184,6 +3185,21 @@ function TeamDashboard({ users, players: allPlayers, trainings: allTrainings, lo
       <Scores title="Mood (aantal spelers per score)" field="mood" />
       <Scores title="Vermoeidheid (aantal spelers per score)" field="fatigue" />
       <Scores title="Blessures / fysieke toestand (aantal spelers per score)" field="physicalCondition" />
+      {players.some((p) => p.physicalCondition <= 2) && (
+        <div className="bg-white rounded-xl border border-stone-200 p-3 mb-2">
+          <div className="text-xs font-semibold text-slate-900 mb-2">Geblesseerde spelers</div>
+          <div className="space-y-2">
+            {players.filter((p) => p.physicalCondition <= 2).map((p) => (
+              <div key={p.id} className="text-sm">
+                <div className="font-semibold text-slate-900">{p.name}</div>
+                <div className="text-xs text-stone-600">
+                  Fit: {p.injury?.fit != null && p.injury.fit !== "" ? `${p.injury.fit}%` : "–"} · RTT: {fmtShort(p.injury?.rtt)} · RTP: {fmtShort(p.injury?.rtp)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 mt-2">
         <Tile label="Schema's gelogd" value={weekLogs.filter((l) => l.type === "schema").length} />
         <Tile label="Trainingen gelogd" value={weekLogs.filter((l) => l.type === "training").length} />
@@ -5338,6 +5354,38 @@ function LogFilter({ logbook, children }) {
   );
 }
 
+// Blessuregegevens: % fit, RTT (return to train) en RTP (return to play)
+const fmtShort = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" }) : "–");
+function InjuryForm({ injury = {}, onChange }) {
+  const [fit, setFit] = useState(injury.fit ?? "");
+  const latest = useRef(injury);
+  latest.current = { ...latest.current, ...injury };
+  const commit = (ch) => { latest.current = { ...latest.current, ...ch }; onChange(latest.current); };
+  return (
+    <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 space-y-2">
+      <div className="text-xs font-semibold text-rose-700">Blessure: vul in hoe het ervoor staat</div>
+      <label className="block">
+        <span className="text-[11px] font-semibold text-stone-500">Hoeveel % fit ben je?</span>
+        <div className="flex items-center gap-2">
+          <input type="number" inputMode="numeric" min="0" max="100" value={fit}
+            onChange={(e) => setFit(e.target.value)}
+            onBlur={() => { const n = fit === "" ? null : Math.max(0, Math.min(100, Math.round(Number(fit)))); setFit(n ?? ""); commit({ fit: n }); }}
+            className="w-24 border border-stone-300 rounded-lg px-3 py-2 text-sm bg-white" />
+          <span className="text-sm text-stone-500">%</span>
+        </div>
+      </label>
+      <label className="block">
+        <span className="text-[11px] font-semibold text-stone-500">RTT – return to train (terug op training)</span>
+        <input type="date" value={injury.rtt || ""} onChange={(e) => commit({ rtt: e.target.value })} className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm bg-white" />
+      </label>
+      <label className="block">
+        <span className="text-[11px] font-semibold text-stone-500">RTP – return to play (terug in wedstrijd)</span>
+        <input type="date" value={injury.rtp || ""} onChange={(e) => commit({ rtp: e.target.value })} className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm bg-white" />
+      </label>
+    </div>
+  );
+}
+
 function VoortgangScreen({ player, logbook, onUpdate, onAddLog, onDeleteLog, currentUserId }) {
   const [showAdd, setShowAdd] = useState(false);
   const [confirmDel, setConfirmDel] = useState(null);
@@ -5363,6 +5411,7 @@ function VoortgangScreen({ player, logbook, onUpdate, onAddLog, onDeleteLog, cur
         <SmileyScale title="Mood" scale={MOOD_SCALE} value={player.mood} onChange={(v) => onUpdate("mood", v)} />
         <SmileyScale title="Vermoeidheid" scale={FATIGUE_SCALE} value={player.fatigue} onChange={(v) => onUpdate("fatigue", v)} />
         <SmileyScale title="Fysieke toestand" scale={CONDITION_SCALE} value={player.physicalCondition} onChange={(v) => onUpdate("physicalCondition", v)} />
+        {player.physicalCondition <= 2 && <InjuryForm injury={player.injury || {}} onChange={(v) => onUpdate("injury", v)} />}
       </div>
       <div>
         <div className="flex items-center justify-between mb-2">
