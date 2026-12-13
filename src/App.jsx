@@ -248,6 +248,13 @@ const TRAINING_TYPE_OPTIONS = ["Kracht", "Team", "Positie", "Loop", "Specialist"
 // Aanmeldingen = spelers met aanwezigheid "aanwezig"; maxParticipants leeg = onbeperkt
 const signedUpCount = (t) => Object.values(t.attendance || {}).filter((v) => v === "aanwezig").length;
 const signupLabel = (t) => `${signedUpCount(t)}${t.maxParticipants ? ` / ${t.maxParticipants}` : ""} aangemeld`;
+// "n / max": rood = vol, oranje = nog 1 plek, groen = ruimte; zonder maximum neutraal
+function SignupCount({ t, label = "" }) {
+  const n = signedUpCount(t);
+  const free = t.maxParticipants ? t.maxParticipants - n : null;
+  const cls = free === null ? "" : free <= 0 ? "text-rose-600 font-bold" : free === 1 ? "text-orange-500 font-bold" : "text-emerald-600 font-bold";
+  return <span className={cls}>{n}{t.maxParticipants ? ` / ${t.maxParticipants}` : ""}{label}</span>;
+}
 const isTrainingFull = (t, playerId) => !!t.maxParticipants && (t.attendance || {})[playerId] !== "aanwezig" && signedUpCount(t) >= t.maxParticipants;
 const FULL_MESSAGE = (t) => `Dit moment zit vol (maximaal ${t.maxParticipants} aanmeldingen)`;
 const TRAINING_LOCATION_OPTIONS = ["Opperdam", "Opperdam Oud", "Opperdam Nieuw", "Seinpaal", "Succes", "Kreil", "Verenigingsruimte", "Anders"];
@@ -2656,7 +2663,7 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
                 <div onClick={role !== "speler" ? () => onOpenTraining(t.id) : undefined} className={`flex items-center justify-between ${role !== "speler" ? "cursor-pointer" : ""}`}>
                   <div>
                     <div className="font-semibold text-sm text-slate-900">{t.name}</div>
-                    <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}{role !== "speler" ? ` · ${signedUpCount(t)}${t.maxParticipants ? ` / ${t.maxParticipants}` : ""} aanwezig` : t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
+                    <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}{role !== "speler" ? <> · <SignupCount t={t} label=" aanwezig" /></> : t.maxParticipants ? <> · <SignupCount t={t} label=" aangemeld" /></> : null}</div>
                   </div>
                   <span className="text-[10px] uppercase font-semibold text-orange-700 bg-orange-100 px-2 py-1 rounded-full">{t.type}</span>
                 </div>
@@ -4803,8 +4810,8 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
                   {t.cancelled ? "Geannuleerd" : t.type}
                 </span>
               </div>
-              <div className="text-xs text-stone-500 mb-1">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
-              <div className="text-[11px] text-stone-500">✓ {counts.aanwezig}{t.maxParticipants ? ` / ${t.maxParticipants} (max)` : ""} · ✕ {counts.afwezig} · ? {counts.onbekend}</div>
+              <div className="text-xs text-stone-500 mb-1">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? <> · <SignupCount t={t} label=" aangemeld" /></> : null}</div>
+              <div className="text-[11px] text-stone-500">✓ {t.maxParticipants ? <SignupCount t={t} label=" (max)" /> : counts.aanwezig} · ✕ {counts.afwezig} · ? {counts.onbekend}</div>
             </button>
           );
         })}
@@ -4956,7 +4963,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
         {trainerUsers.length > 0 && (
           <div className="text-xs text-stone-500 mb-2">Trainer(s): {trainerUsers.map((u) => `${u.firstName} ${u.lastName}`).join(", ")}</div>
         )}
-        <div className="text-xs font-semibold text-stone-600 mb-1">👥 {signupLabel(training)}{!training.maxParticipants ? " (geen maximum)" : ""}</div>
+        <div className="text-xs font-semibold text-stone-600 mb-1">👥 <SignupCount t={training} label=" aangemeld" />{!training.maxParticipants ? " (geen maximum)" : ""}</div>
         {(training.trainerIds || []).length > 0 && (
           <div className="text-xs text-stone-500 mb-1">
             Staf: {trainerUsers.map((u) => `${u.firstName} ${(training.staffAttendance || {})[u.id] === "aanwezig" ? "✓" : (training.staffAttendance || {})[u.id] === "afwezig" ? "✕" : "?"}`).join(" · ")}
@@ -4969,7 +4976,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
             ))}
           </div>
         )}
-        <div className="text-xs text-stone-500 mb-3">✓ {counts.aanwezig}{training.maxParticipants ? ` / ${training.maxParticipants} (max)` : ""} aanwezig · ✕ {counts.afwezig} afwezig · ? {counts.onbekend} onbekend</div>
+        <div className="text-xs text-stone-500 mb-3">✓ {training.maxParticipants ? <SignupCount t={training} label=" (max)" /> : counts.aanwezig} aanwezig · ✕ {counts.afwezig} afwezig · ? {counts.onbekend} onbekend</div>
         <div className="flex gap-2 mb-2">
           <button onClick={() => { setEditScope("instance"); setShowEdit(true); }} className="flex-1 bg-orange-50 text-orange-700 text-sm font-semibold py-2 rounded-lg">
             Bewerken
@@ -5323,7 +5330,7 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
               </div>
               <div className="text-xs text-stone-500 mb-2">{fmtDate(t.date)} · {t.time} · {t.location}{t.seriesId ? " · wekelijks" : ""}</div>
               {t.maxParticipants && !t.cancelled && (
-                <div className={`text-xs font-semibold mb-2 ${isTrainingFull(t, player.id) ? "text-rose-700" : "text-stone-600"}`}>👥 {signupLabel(t)}{isTrainingFull(t, player.id) ? " · vol" : ""}</div>
+                <div className="text-xs font-semibold mb-2 text-stone-600">👥 <SignupCount t={t} label=" aangemeld" />{isTrainingFull(t, player.id) ? " · vol" : ""}</div>
               )}
               {isPastTraining(t) ? (
                 <div className={`text-xs font-semibold mb-2 ${status === "aanwezig" ? "text-emerald-700" : status === "afwezig" ? "text-rose-700" : "text-stone-400"}`}>
