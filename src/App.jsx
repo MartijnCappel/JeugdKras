@@ -2656,7 +2656,7 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
                 <div onClick={role !== "speler" ? () => onOpenTraining(t.id) : undefined} className={`flex items-center justify-between ${role !== "speler" ? "cursor-pointer" : ""}`}>
                   <div>
                     <div className="font-semibold text-sm text-slate-900">{t.name}</div>
-                    <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
+                    <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}{role !== "speler" ? ` · ${signedUpCount(t)}${t.maxParticipants ? ` / ${t.maxParticipants}` : ""} aanwezig` : t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
                   </div>
                   <span className="text-[10px] uppercase font-semibold text-orange-700 bg-orange-100 px-2 py-1 rounded-full">{t.type}</span>
                 </div>
@@ -4804,7 +4804,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
                 </span>
               </div>
               <div className="text-xs text-stone-500 mb-1">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
-              <div className="text-[11px] text-stone-500">✓ {counts.aanwezig} · ✕ {counts.afwezig} · ? {counts.onbekend}</div>
+              <div className="text-[11px] text-stone-500">✓ {counts.aanwezig}{t.maxParticipants ? ` / ${t.maxParticipants} (max)` : ""} · ✕ {counts.afwezig} · ? {counts.onbekend}</div>
             </button>
           );
         })}
@@ -4966,7 +4966,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
             ))}
           </div>
         )}
-        <div className="text-xs text-stone-500 mb-3">✓ {counts.aanwezig} aanwezig · ✕ {counts.afwezig} afwezig · ? {counts.onbekend} onbekend</div>
+        <div className="text-xs text-stone-500 mb-3">✓ {counts.aanwezig}{training.maxParticipants ? ` / ${training.maxParticipants} (max)` : ""} aanwezig · ✕ {counts.afwezig} afwezig · ? {counts.onbekend} onbekend</div>
         <div className="flex gap-2 mb-2">
           <button onClick={() => { setEditScope("instance"); setShowEdit(true); }} className="flex-1 bg-orange-50 text-orange-700 text-sm font-semibold py-2 rounded-lg">
             Bewerken
