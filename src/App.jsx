@@ -4894,25 +4894,14 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCrea
 
         {step === 2 && (
           <>
-            <div className="text-xs font-semibold text-stone-500 mb-1">Trainer(s) / begeleiding</div>
-            <div className="mb-3">
-              <SearchableChecklist
-                items={staffUsers.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
-                selected={selectedTrainers}
-                onChange={setSelectedTrainers}
-                maxH="max-h-44"
-              />
-            </div>
-
-            <div className="text-xs font-semibold text-stone-500 mb-1">Deelnemers</div>
-            <div className="mb-4">
-              <SearchableChecklist
-                items={players.map((p) => ({ id: p.id, label: p.name, teams: p.teams || [] }))}
-                selected={selected}
-                onChange={setSelected}
-                maxH="max-h-64"
-              />
-            </div>
+            <AudienceSelector
+              staffTitle="Trainer(s) / begeleiding" playerTitle="Deelnemers"
+              staffItems={staffUsers.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
+              playerItems={players.map((p) => ({ id: p.id, label: p.name, teams: p.teams || [] }))}
+              selectedStaff={selectedTrainers} onStaff={setSelectedTrainers}
+              selectedPlayers={selected} onPlayers={setSelected}
+            />
+            <div className="mb-3" />
 
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="flex-1 bg-stone-100 text-stone-600 font-semibold py-2.5 rounded-lg">
@@ -5105,25 +5094,14 @@ function EditTrainingModal({ training, players, staffUsers, scope, seriesStart, 
         <input type="number" min="1" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Max. aanmeldingen (leeg = onbeperkt)" value={form.maxParticipants ?? ""} onChange={(e) => setForm({ ...form, maxParticipants: e.target.value === "" ? null : Math.max(1, Number(e.target.value)) })} />
             <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Notities" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
 
-        <div className="text-xs font-semibold text-stone-500 mb-1">Trainer(s) / begeleiding</div>
-        <div className="mb-3">
-          <SearchableChecklist
-            items={staffUsers.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
-            selected={selectedTrainers}
-            onChange={setSelectedTrainers}
-            maxH="max-h-44"
-          />
-        </div>
-
-        <div className="text-xs font-semibold text-stone-500 mb-1">Deelnemers</div>
-        <div className="mb-3">
-          <SearchableChecklist
-            items={players.map((p) => ({ id: p.id, label: p.name, teams: p.teams || [] }))}
-            selected={selected}
-            onChange={setSelected}
-            maxH="max-h-64"
-          />
-        </div>
+        <AudienceSelector
+          staffTitle="Trainer(s) / begeleiding" playerTitle="Deelnemers"
+          staffItems={staffUsers.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
+          playerItems={players.map((p) => ({ id: p.id, label: p.name, teams: p.teams || [] }))}
+          selectedStaff={selectedTrainers} onStaff={setSelectedTrainers}
+          selectedPlayers={selected} onPlayers={setSelected}
+        />
+        <div className="mb-3" />
 
         <button
           onClick={() => form.name && onSave({ name: form.name, type: form.type, location: form.location, date: form.date, time: form.time, duration: form.duration, notes: form.notes, maxParticipants: form.maxParticipants || null, trainerIds: selectedTrainers, playerIds: selected })}
@@ -5882,6 +5860,92 @@ function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, s
   );
 }
 
+// "Voor wie"-selectie: één keer bovenaan zoeken/sorteren/team, daaronder Staf en Spelers (standaard ingeklapt)
+function AudienceSelector({ staffTitle = "Staf", playerTitle = "Spelers", staffItems = [], playerItems = [], selectedStaff, onStaff, selectedPlayers, onPlayers }) {
+  const [q, setQ] = useState("");
+  const [team, setTeam] = useState("");
+  const [sort, setSort] = useState("alfa");
+  const [menu, setMenu] = useState(false);
+  const [staffOpen, setStaffOpen] = useState(false);
+  const [playersOpen, setPlayersOpen] = useState(false);
+  const allTeams = [...new Set([...staffItems, ...playerItems].flatMap((i) => i.teams || []))].sort((a, b) => a.localeCompare(b, "nl"));
+  const ql = q.trim().toLowerCase();
+  const filt = (items) => items
+    .filter((i) => (!ql || `${i.label} ${i.sub || ""} ${(i.teams || []).join(" ")}`.toLowerCase().includes(ql)) && (!team || (i.teams || []).includes(team)))
+    .slice()
+    .sort((a, b) => {
+      const byName = a.label.localeCompare(b.label, "nl", { sensitivity: "base" });
+      if (sort === "team") return String((a.teams || [])[0] || "~").localeCompare(String((b.teams || [])[0] || "~"), "nl") || byName;
+      return byName;
+    });
+  const shownStaff = filt(staffItems), shownPlayers = filt(playerItems);
+  const setMany = (on) => {
+    const sIds = shownStaff.map((i) => i.id), pIds = shownPlayers.map((i) => i.id);
+    onStaff(on ? [...new Set([...selectedStaff, ...sIds])] : selectedStaff.filter((x) => !sIds.includes(x)));
+    onPlayers(on ? [...new Set([...selectedPlayers, ...pIds])] : selectedPlayers.filter((x) => !pIds.includes(x)));
+  };
+  const section = (title, items, shown, selected, onChange, open, setOpen) => (
+    <div className="border border-stone-200 rounded-lg mb-2 overflow-hidden">
+      <button type="button" onClick={() => setOpen(!open)} className="w-full flex items-center justify-between px-3 py-2 bg-stone-50 text-left">
+        <span className="text-sm font-semibold text-slate-900">{title} <span className="text-xs font-normal text-stone-500">({selected.length} van {items.length} geselecteerd)</span></span>
+        <ChevronRightIcon size={16} className={`text-orange-500 transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <div className="px-3 py-2 max-h-60 overflow-y-auto space-y-1">
+          {shown.length === 0 && <div className="text-xs text-stone-400 py-1">Niemand gevonden.</div>}
+          {shown.map((i) => (
+            <label key={i.id} className="flex items-center justify-between gap-2 text-sm py-0.5">
+              <span className="min-w-0">
+                {i.label}
+                {i.sub ? <span className="text-stone-400 text-xs"> · {i.sub}</span> : null}
+                {(i.teams || []).length > 0 && <span className="text-stone-400 text-[11px]"> ({i.teams.join(", ")})</span>}
+              </span>
+              <input type="checkbox" checked={selected.includes(i.id)} onChange={(e) => onChange(e.target.checked ? [...selected, i.id] : selected.filter((x) => x !== i.id))} />
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  return (
+    <div>
+      <div className="flex items-center justify-between text-[11px] text-stone-500 mb-1.5">
+        <span>{selectedStaff.length + selectedPlayers.length} geselecteerd</span>
+        <span className="flex gap-3">
+          <button type="button" onClick={() => setMany(true)} className="font-semibold text-orange-700">Selecteer zichtbare</button>
+          <button type="button" onClick={() => setMany(false)} className="font-semibold text-stone-500">Wis zichtbare</button>
+        </span>
+      </div>
+      <div className="flex gap-2 mb-2 relative">
+        <button type="button" onClick={() => setMenu((v) => !v)} aria-label="Sorteren" className="shrink-0 border border-stone-300 bg-white rounded-lg px-2.5 flex items-center text-stone-600"><ArrowUpDown size={16} /></button>
+        {menu && (
+          <div className="absolute left-0 top-full mt-1 z-20 bg-white border border-stone-200 rounded-lg shadow-lg py-1 w-44">
+            {[["alfa", "Alfabet (A–Z)"], ["team", "Team"]].map(([k, l]) => (
+              <button type="button" key={k} onClick={() => { setSort(k); setMenu(false); }} className={`w-full text-left text-sm px-3 py-2 flex items-center justify-between ${sort === k ? "font-semibold text-orange-600" : "text-slate-800"}`}>
+                {l}{sort === k && <Check size={14} />}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="relative flex-1 min-w-0">
+          <Search size={14} className="absolute left-2.5 top-2.5 text-stone-400" />
+          <input className="w-full border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 text-sm bg-white" placeholder="Zoek op naam of team" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      </div>
+      {allTeams.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1.5 mb-2">
+          <button type="button" onClick={() => setTeam("")} className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${!team ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-200"}`}>Alle teams</button>
+          {allTeams.map((t) => (
+            <button type="button" key={t} onClick={() => setTeam(team === t ? "" : t)} className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${team === t ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-200"}`}>{t}</button>
+          ))}
+        </div>
+      )}
+      {staffItems.length > 0 && section(staffTitle, staffItems, shownStaff, selectedStaff, onStaff, staffOpen, setStaffOpen)}
+      {section(playerTitle, playerItems, shownPlayers, selectedPlayers, onPlayers, playersOpen, setPlayersOpen)}
+    </div>
+  );
+}
+
 // Doorzoekbare lijst met vinkjes: zoeken op naam en filteren op team.
 function SearchableChecklist({ items, selected, onChange, onToggle, maxH = "max-h-64" }) {
   const [q, setQ] = useState("");
@@ -6130,27 +6194,14 @@ function SchemaFormModal({ title, submitLabel, players, staff = [], teams = [], 
 
         {step === 2 && (
           <>
-            <div className="text-xs font-semibold text-stone-500 mb-1">Spelers</div>
-            <div className="mb-4">
-              <SearchableChecklist
-                items={players.map((p) => ({ id: p.id, label: p.name, teams: p.teams || [] }))}
-                selected={selectedPlayers}
-                onChange={setSelectedPlayers}
-              />
-            </div>
-            {staff.length > 0 && (
-              <>
-                <div className="text-xs font-semibold text-stone-500 mb-1">Stafleden <span className="font-normal text-stone-400">(vullen het schema zelf in)</span></div>
-                <div className="mb-4">
-                  <SearchableChecklist
-                    items={staff.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
-                    selected={selectedStaff}
-                    onChange={setSelectedStaff}
-                    maxH="max-h-48"
-                  />
-                </div>
-              </>
-            )}
+            <AudienceSelector
+              staffTitle="Stafleden (vullen het schema zelf in)" playerTitle="Spelers"
+              staffItems={staff.map((u) => ({ id: u.id, label: `${u.firstName} ${u.lastName}`, sub: roleDisplay(u), teams: u.teamNames || [] }))}
+              playerItems={players.map((p) => ({ id: p.id, label: p.name, teams: p.teams || [] }))}
+              selectedStaff={selectedStaff} onStaff={setSelectedStaff}
+              selectedPlayers={selectedPlayers} onPlayers={setSelectedPlayers}
+            />
+            <div className="mb-4" />
 
             <div className="flex gap-2">
               <button onClick={() => setStep(1)} className="flex-1 bg-stone-100 text-stone-600 font-semibold py-2.5 rounded-lg">
