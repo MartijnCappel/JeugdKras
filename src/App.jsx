@@ -5863,7 +5863,7 @@ function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, s
 // "Voor wie"-selectie: één keer bovenaan zoeken/sorteren/team, daaronder Staf en Spelers (standaard ingeklapt)
 function AudienceSelector({ staffTitle = "Staf", playerTitle = "Spelers", staffItems = [], playerItems = [], selectedStaff, onStaff, selectedPlayers, onPlayers }) {
   const [q, setQ] = useState("");
-  const [team, setTeam] = useState("");
+  const [teams, setTeams] = useState([]);
   const [sort, setSort] = useState("alfa");
   const [menu, setMenu] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
@@ -5871,7 +5871,7 @@ function AudienceSelector({ staffTitle = "Staf", playerTitle = "Spelers", staffI
   const allTeams = [...new Set([...staffItems, ...playerItems].flatMap((i) => i.teams || []))].sort((a, b) => a.localeCompare(b, "nl"));
   const ql = q.trim().toLowerCase();
   const filt = (items) => items
-    .filter((i) => (!ql || `${i.label} ${i.sub || ""} ${(i.teams || []).join(" ")}`.toLowerCase().includes(ql)) && (!team || (i.teams || []).includes(team)))
+    .filter((i) => (!ql || `${i.label} ${i.sub || ""} ${(i.teams || []).join(" ")}`.toLowerCase().includes(ql)) && (!teams.length || (i.teams || []).some((t) => teams.includes(t))))
     .slice()
     .sort((a, b) => {
       const byName = a.label.localeCompare(b.label, "nl", { sensitivity: "base" });
@@ -5930,9 +5930,9 @@ function AudienceSelector({ staffTitle = "Staf", playerTitle = "Spelers", staffI
       </div>
       {allTeams.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto pb-1.5 mb-2">
-          <button type="button" onClick={() => setTeam("")} className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${!team ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-200"}`}>Alle teams</button>
+          <button type="button" onClick={() => setTeams([])} className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${!teams.length ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-200"}`}>Alle teams</button>
           {allTeams.map((t) => (
-            <button type="button" key={t} onClick={() => setTeam(team === t ? "" : t)} className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${team === t ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-200"}`}>{t}</button>
+            <button type="button" key={t} onClick={() => setTeams(teams.includes(t) ? teams.filter((x) => x !== t) : [...teams, t])} className={`shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${teams.includes(t) ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-200"}`}>{t}</button>
           ))}
         </div>
       )}
