@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
@@ -4930,7 +4930,10 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
   const [editScope, setEditScope] = useState("instance");
   const [showAttendance, setShowAttendance] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
-  const parts = training.playerIds.map((id) => players.find((p) => p.id === id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, "nl", { sensitivity: "base" }));
+  const parts = training.playerIds.map((id) => players.find((p) => p.id === id)).filter(Boolean).sort((a, b) => {
+    const rank = (p) => ({ aanwezig: 0, afwezig: 1 }[(training.attendance || {})[p.id]] ?? 2);
+    return rank(a) - rank(b) || a.name.localeCompare(b.name, "nl", { sensitivity: "base" });
+  });
   const trainerUsers = training.trainerIds.map((id) => users.find((u) => u.id === id)).filter(Boolean);
   const staffUsers = users.filter((u) => isStaff(u));
   const counts = { aanwezig: 0, afwezig: 0, onbekend: 0 };
@@ -5002,11 +5005,14 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
           <div className="text-xs text-stone-400 mb-2">Deze training is meer dan een week geleden — aanwezigheid kan niet meer aangepast worden.</div>
         )}
         <div className="space-y-2">
-          {parts.map((p) => {
+          {parts.map((p, idx) => {
             const status = training.attendance[p.id] || "onbekend";
             const locked = isStaffLocked(training);
+            const prev = idx > 0 ? training.attendance[parts[idx - 1].id] || "onbekend" : null;
             return (
-              <div key={p.id} className="flex items-center justify-between">
+              <Fragment key={p.id}>
+              {status !== prev && <div className="text-[10px] uppercase font-semibold text-stone-400 pt-1">{status === "aanwezig" ? "Aanwezig" : status === "afwezig" ? "Afgemeld" : "Niet gestemd"}</div>}
+              <div className="flex items-center justify-between">
                 <span className="text-sm text-slate-900">{p.name}</span>
                 {locked ? (
                   <span className={`text-[10px] uppercase font-semibold px-2 py-1 rounded-full ${
@@ -5023,6 +5029,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
                   </div>
                 )}
               </div>
+              </Fragment>
             );
           })}
         </div>
