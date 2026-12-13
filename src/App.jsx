@@ -5879,10 +5879,9 @@ function AudienceSelector({ staffTitle = "Staf", playerTitle = "Spelers", staffI
       return byName;
     });
   const shownStaff = filt(staffItems), shownPlayers = filt(playerItems);
-  const setMany = (on) => {
-    const sIds = shownStaff.map((i) => i.id), pIds = shownPlayers.map((i) => i.id);
-    onStaff(on ? [...new Set([...selectedStaff, ...sIds])] : selectedStaff.filter((x) => !sIds.includes(x)));
-    onPlayers(on ? [...new Set([...selectedPlayers, ...pIds])] : selectedPlayers.filter((x) => !pIds.includes(x)));
+  const setManyIn = (shown, selected, onChange, on) => {
+    const ids = shown.map((i) => i.id);
+    onChange(on ? [...new Set([...selected, ...ids])] : selected.filter((x) => !ids.includes(x)));
   };
   const section = (title, items, shown, selected, onChange, open, setOpen) => (
     <div className="border border-stone-200 rounded-lg mb-2 overflow-hidden">
@@ -5892,6 +5891,10 @@ function AudienceSelector({ staffTitle = "Staf", playerTitle = "Spelers", staffI
       </button>
       {open && (
         <div className="px-3 py-2 max-h-60 overflow-y-auto space-y-1">
+          <div className="flex justify-end gap-3 text-[11px] pb-1">
+            <button type="button" onClick={() => setManyIn(shown, selected, onChange, true)} className="font-semibold text-orange-700">Selecteer alle</button>
+            <button type="button" onClick={() => setManyIn(shown, selected, onChange, false)} className="font-semibold text-stone-500">Wis alle</button>
+          </div>
           {shown.length === 0 && <div className="text-xs text-stone-400 py-1">Niemand gevonden.</div>}
           {shown.map((i) => (
             <label key={i.id} className="flex items-center justify-between gap-2 text-sm py-0.5">
@@ -5909,13 +5912,6 @@ function AudienceSelector({ staffTitle = "Staf", playerTitle = "Spelers", staffI
   );
   return (
     <div>
-      <div className="flex items-center justify-between text-[11px] text-stone-500 mb-1.5">
-        <span>{selectedStaff.length + selectedPlayers.length} geselecteerd</span>
-        <span className="flex gap-3">
-          <button type="button" onClick={() => setMany(true)} className="font-semibold text-orange-700">Selecteer zichtbare</button>
-          <button type="button" onClick={() => setMany(false)} className="font-semibold text-stone-500">Wis zichtbare</button>
-        </span>
-      </div>
       <div className="flex gap-2 mb-2 relative">
         <button type="button" onClick={() => setMenu((v) => !v)} aria-label="Sorteren" className="shrink-0 border border-stone-300 bg-white rounded-lg px-2.5 flex items-center text-stone-600"><ArrowUpDown size={16} /></button>
         {menu && (
