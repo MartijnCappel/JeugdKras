@@ -244,7 +244,12 @@ const WEEK_ENTRY_KINDS = [
 const initialTeams = ["Jongens A1", "Jongens B1", "Meiden A1", "Heren 1"];
 
 const POSITION_OPTIONS = ["Linkerhoek", "Linker opbouw", "Midden opbouw", "Rechter opbouw", "Rechterhoek", "Cirkel", "Keeper"];
-const TRAINING_TYPE_OPTIONS = ["Kracht", "Team", "Positie", "Loop", "Wedstrijd", "Anders"];
+const TRAINING_TYPE_OPTIONS = ["Kracht", "Team", "Positie", "Loop", "Specialist", "Wedstrijd", "Anders"];
+// Aanmeldingen = spelers met aanwezigheid "aanwezig"; maxParticipants leeg = onbeperkt
+const signedUpCount = (t) => Object.values(t.attendance || {}).filter((v) => v === "aanwezig").length;
+const signupLabel = (t) => `${signedUpCount(t)}${t.maxParticipants ? ` / ${t.maxParticipants}` : ""} aangemeld`;
+const isTrainingFull = (t, playerId) => !!t.maxParticipants && (t.attendance || {})[playerId] !== "aanwezig" && signedUpCount(t) >= t.maxParticipants;
+const FULL_MESSAGE = (t) => `Dit moment zit vol (maximaal ${t.maxParticipants} aanmeldingen)`;
 const TRAINING_LOCATION_OPTIONS = ["Opperdam", "Opperdam Oud", "Opperdam Nieuw", "Seinpaal", "Succes", "Kreil", "Verenigingsruimte", "Anders"];
 
 const MOOD_SCALE = [
@@ -768,7 +773,7 @@ export default function KrasApp() {
     if (error) { flash("Trainingen laden mislukt: " + error.message); return; }
     const list = (data || []).map((r) => ({
       id: r.id, name: r.name, type: r.type, location: r.location, date: r.date, time: r.time,
-      duration: r.duration, notes: r.notes || "", seriesId: r.series_id, cancelled: r.cancelled || undefined,
+      duration: r.duration, notes: r.notes || "", maxParticipants: r.max_participants || null, seriesId: r.series_id, cancelled: r.cancelled || undefined,
       createdBy: r.created_by, createdAt: r.created_at,
       trainerIds: (r.training_trainers || []).map((x) => x.staff_id),
       playerIds: (r.training_players || []).map((x) => x.player_id),
@@ -1215,7 +1220,7 @@ export default function KrasApp() {
       if (!oldIds.has(t.id)) {
         const { error } = await supabase.from("trainings").insert({
           id: t.id, name: t.name, type: t.type, location: t.location || "", date: t.date, time: t.time,
-          duration: t.duration, notes: t.notes || "", series_id: t.seriesId || null, cancelled: !!t.cancelled, created_by: t.createdBy || null,
+          duration: t.duration, notes: t.notes || "", max_participants: t.maxParticipants || null, series_id: t.seriesId || null, cancelled: !!t.cancelled, created_by: t.createdBy || null,
         });
         if (error) { failed = err("Training opslaan mislukt", error); continue; }
         if ((t.trainerIds || []).length) {
@@ -1243,6 +1248,7 @@ export default function KrasApp() {
         if (t[k] !== o[k]) patch[col] = t[k];
       }
       if (!!t.cancelled !== !!o.cancelled) patch.cancelled = !!t.cancelled;
+      if ((t.maxParticipants || null) !== (o.maxParticipants || null)) patch.max_participants = t.maxParticipants || null;
       if (Object.keys(patch).length) {
         const { error } = await supabase.from("trainings").update(patch).eq("id", t.id);
         if (error) failed = err("Training bijwerken mislukt", error);
@@ -1938,6 +1944,8 @@ export default function KrasApp() {
               currentUser={currentUser}
               onBack={() => { setDetailTrainingId(null); if (returnTo) { setTab(returnTo); setReturnTo(null); } }}
               onSetAttendance={(playerId, status) => {
+                const tr = trainings.find((t) => t.id === detailTrainingId);
+                if (status === "aanwezig" && tr && isTrainingFull(tr, playerId)) { flash(FULL_MESSAGE(tr)); return; }
                 setTrainings((ts) =>
                   ts.map((t) => (t.id === detailTrainingId ? { ...t, attendance: { ...t.attendance, [playerId]: status } } : t))
                 );
@@ -2134,6 +2142,8 @@ export default function KrasApp() {
               onSetOwnAttendance={(trainingId, status) => {
                 markTrainingSeen(trainingId);
                 const myPlayer = players.find((p) => p.userId === currentUser.id);
+                const tr = trainings.find((t) => t.id === trainingId);
+                if (status === "aanwezig" && tr && isTrainingFull(tr, myPlayer.id)) { flash(FULL_MESSAGE(tr)); return; }
                 setTrainings((ts) =>
                   ts.map((t) => (t.id === trainingId ? { ...t, attendance: { ...t.attendance, [myPlayer.id]: status } } : t))
                 );
@@ -2612,7 +2622,7 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
             <div key={t.id} onClick={role !== "speler" ? () => onOpenTraining(t.id) : undefined} className={`bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-between ${role !== "speler" ? "cursor-pointer" : ""}`}>
               <div>
                 <div className="font-semibold text-sm text-slate-900">{t.name}</div>
-                <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}</div>
+                <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
               </div>
               <span className="text-[10px] uppercase font-semibold text-orange-700 bg-orange-100 px-2 py-1 rounded-full">{t.type}</span>
             </div>
@@ -4744,7 +4754,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
                   {t.cancelled ? "Geannuleerd" : t.type}
                 </span>
               </div>
-              <div className="text-xs text-stone-500 mb-1">{fmtDate(t.date)} · {t.time} · {t.location}</div>
+              <div className="text-xs text-stone-500 mb-1">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
               <div className="text-[11px] text-stone-500">✓ {counts.aanwezig} · ✕ {counts.afwezig} · ? {counts.onbekend}</div>
             </button>
           );
@@ -4766,7 +4776,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
 
 function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCreate }) {
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState({ name: "", type: TRAINING_TYPE_OPTIONS[0], location: TRAINING_LOCATION_OPTIONS[0], date: defaultDate || todayLocalISO(), time: "18:00", duration: 60, notes: "", recurrence: "eenmalig", weeks: 8 });
+  const [form, setForm] = useState({ name: "", type: TRAINING_TYPE_OPTIONS[0], location: TRAINING_LOCATION_OPTIONS[0], date: defaultDate || todayLocalISO(), time: "18:00", duration: 60, notes: "", maxParticipants: null, recurrence: "eenmalig", weeks: 8 });
   const [selected, setSelected] = useState([]);
   const [selectedTrainers, setSelectedTrainers] = useState([]);
 
@@ -4795,6 +4805,7 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCrea
               <input type="time" className="flex-1 border border-stone-300 rounded-lg px-3 py-2 text-sm" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
             </div>
             <input type="number" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Duur (min)" value={form.duration} onChange={(e) => setForm({ ...form, duration: Number(e.target.value) })} />
+            <input type="number" min="1" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Max. aanmeldingen (leeg = onbeperkt)" value={form.maxParticipants ?? ""} onChange={(e) => setForm({ ...form, maxParticipants: e.target.value === "" ? null : Math.max(1, Number(e.target.value)) })} />
             <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Notities" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
 
             <div className="text-xs font-semibold text-stone-500 mb-1">Herhaling</div>
@@ -4893,6 +4904,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
         {trainerUsers.length > 0 && (
           <div className="text-xs text-stone-500 mb-2">Trainer(s): {trainerUsers.map((u) => `${u.firstName} ${u.lastName}`).join(", ")}</div>
         )}
+        <div className="text-xs font-semibold text-stone-600 mb-1">👥 {signupLabel(training)}{!training.maxParticipants ? " (geen maximum)" : ""}</div>
         <div className="text-xs text-stone-500 mb-3">✓ {counts.aanwezig} aanwezig · ✕ {counts.afwezig} afwezig · ? {counts.onbekend} onbekend</div>
         <div className="flex gap-2 mb-2">
           <button onClick={() => { setEditScope("instance"); setShowEdit(true); }} className="flex-1 bg-orange-50 text-orange-700 text-sm font-semibold py-2 rounded-lg">
@@ -4986,7 +4998,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
 }
 
 function EditTrainingModal({ training, players, staffUsers, scope, seriesStart, onClose, onSave, onDeleteSeries }) {
-  const [form, setForm] = useState({ name: training.name, type: training.type, location: training.location || TRAINING_LOCATION_OPTIONS[0], date: scope === "series" && seriesStart ? seriesStart : training.date, time: training.time, duration: training.duration, notes: training.notes || "" });
+  const [form, setForm] = useState({ name: training.name, type: training.type, location: training.location || TRAINING_LOCATION_OPTIONS[0], date: scope === "series" && seriesStart ? seriesStart : training.date, time: training.time, duration: training.duration, notes: training.notes || "", maxParticipants: training.maxParticipants || null });
   const [selected, setSelected] = useState(training.playerIds);
   const [selectedTrainers, setSelectedTrainers] = useState(training.trainerIds);
 
@@ -5015,7 +5027,8 @@ function EditTrainingModal({ training, players, staffUsers, scope, seriesStart, 
           <input type="time" className="flex-1 border border-stone-300 rounded-lg px-3 py-2 text-sm" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
         </div>
         <input type="number" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Duur (min)" value={form.duration} onChange={(e) => setForm({ ...form, duration: Number(e.target.value) })} />
-        <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Notities" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+        <input type="number" min="1" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Max. aanmeldingen (leeg = onbeperkt)" value={form.maxParticipants ?? ""} onChange={(e) => setForm({ ...form, maxParticipants: e.target.value === "" ? null : Math.max(1, Number(e.target.value)) })} />
+            <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Notities" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
 
         <div className="text-xs font-semibold text-stone-500 mb-1">Trainer(s) / begeleiding</div>
         <div className="mb-3">
@@ -5038,7 +5051,7 @@ function EditTrainingModal({ training, players, staffUsers, scope, seriesStart, 
         </div>
 
         <button
-          onClick={() => form.name && onSave({ name: form.name, type: form.type, location: form.location, date: form.date, time: form.time, duration: form.duration, notes: form.notes, trainerIds: selectedTrainers, playerIds: selected })}
+          onClick={() => form.name && onSave({ name: form.name, type: form.type, location: form.location, date: form.date, time: form.time, duration: form.duration, notes: form.notes, maxParticipants: form.maxParticipants || null, trainerIds: selectedTrainers, playerIds: selected })}
           className="w-full bg-orange-600 text-white font-bold py-2.5 rounded-lg"
         >
           Opslaan
@@ -5241,6 +5254,9 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
                 </span>
               </div>
               <div className="text-xs text-stone-500 mb-2">{fmtDate(t.date)} · {t.time} · {t.location}{t.seriesId ? " · wekelijks" : ""}</div>
+              {t.maxParticipants && !t.cancelled && (
+                <div className={`text-xs font-semibold mb-2 ${isTrainingFull(t, player.id) ? "text-rose-700" : "text-stone-600"}`}>👥 {signupLabel(t)}{isTrainingFull(t, player.id) ? " · vol" : ""}</div>
+              )}
               {isPastTraining(t) ? (
                 <div className={`text-xs font-semibold mb-2 ${status === "aanwezig" ? "text-emerald-700" : status === "afwezig" ? "text-rose-700" : "text-stone-400"}`}>
                   {status === "onbekend" ? "Geen aanwezigheid opgegeven" : `Je gaf aan: ${status}`} <span className="text-stone-400 font-normal">· niet meer aan te passen</span>
