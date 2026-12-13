@@ -5012,14 +5012,13 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
             return (
               <Fragment key={p.id}>
               {status !== prev && <div className="text-[10px] uppercase font-semibold text-stone-400 pt-1">{status === "aanwezig" ? "Aanwezig" : status === "afwezig" ? "Afgemeld" : "Niet gestemd"}</div>}
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-slate-900">{p.name}</span>
+              <div className="flex items-center gap-3">
                 {locked ? (
-                  <span className={`text-[10px] uppercase font-semibold px-2 py-1 rounded-full ${
+                  <span className={`shrink-0 w-[70px] text-center text-[10px] uppercase font-semibold px-2 py-1 rounded-full ${
                     status === "aanwezig" ? "bg-emerald-100 text-emerald-700" : status === "afwezig" ? "bg-rose-100 text-rose-700" : "bg-stone-100 text-stone-500"
                   }`}>{status}</span>
                 ) : (
-                  <div className="flex gap-1">
+                  <div className="flex gap-1 shrink-0">
                     <button onClick={() => onSetAttendance(p.id, status === "aanwezig" ? "onbekend" : "aanwezig")} className={`p-1.5 rounded-lg ${status === "aanwezig" ? "bg-emerald-500 text-white" : "bg-stone-100 text-stone-400"}`}>
                       <UserCheck size={15} />
                     </button>
@@ -5028,6 +5027,7 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
                     </button>
                   </div>
                 )}
+                <span className="text-sm text-slate-900">{p.name}</span>
               </div>
               </Fragment>
             );
