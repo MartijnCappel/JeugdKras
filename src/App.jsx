@@ -780,6 +780,14 @@ export default function KrasApp() {
       attendance: Object.fromEntries((r.training_attendance || []).map((x) => [x.player_id, x.status])),
       chat: (r.training_messages || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at)).map((m) => ({ from: m.sender_id, text: m.text, at: m.created_at })),
     }));
+    try {
+      const { data: sa } = await supabase.from("training_staff_attendance").select("training_id,staff_id,status");
+      if (sa) {
+        const by = {};
+        sa.forEach((x) => { (by[x.training_id] = by[x.training_id] || {})[x.staff_id] = x.status; });
+        list.forEach((t) => { t.staffAttendance = by[t.id] || {}; });
+      }
+    } catch (e) { /* tabel nog niet aangemaakt (SQL 026) */ }
     trainingsRef.current = list;
     setTrainingsState(list);
     const uid = userId || sessionUserRef.current;
@@ -1266,6 +1274,15 @@ export default function KrasApp() {
           if (r.error) failed = err("Aanwezigheid opslaan mislukt", r.error);
         }
       }
+      if (!same(t.staffAttendance || {}, o.staffAttendance || {})) {
+        for (const [sid, status] of Object.entries(t.staffAttendance || {})) {
+          if ((o.staffAttendance || {})[sid] === status) continue;
+          const r = status === "onbekend"
+            ? await supabase.from("training_staff_attendance").delete().eq("training_id", t.id).eq("staff_id", sid)
+            : await supabase.from("training_staff_attendance").upsert({ training_id: t.id, staff_id: sid, status }, { onConflict: "training_id,staff_id" });
+          if (r.error) failed = err("Aanwezigheid opslaan mislukt", r.error);
+        }
+      }
       const oc = (o.chat || []).length;
       if ((t.chat || []).length > oc) {
         const r = await supabase.from("training_messages").insert(t.chat.slice(oc).map((m) => ({ training_id: t.id, sender_id: m.from, text: m.text })));
@@ -1273,6 +1290,14 @@ export default function KrasApp() {
       }
     }
     if (failed) await loadTrainings();
+  }
+
+  function setOwnStaffAttendance(trainingId, status) {
+    const tr = trainingsRef.current.find((t) => t.id === trainingId) || trainings.find((t) => t.id === trainingId);
+    const cur = (tr?.staffAttendance || {})[currentUser.id];
+    const next = cur === status ? "onbekend" : status; // nogmaals tikken = keuze intrekken
+    setTrainings((ts) => ts.map((t) => (t.id === trainingId ? { ...t, staffAttendance: { ...(t.staffAttendance || {}), [currentUser.id]: next } } : t)));
+    flash(next === "aanwezig" ? "Je bent aanwezig" : next === "afwezig" ? "Je bent afwezig" : "Je keuze is ingetrokken");
   }
 
   async function persistPlayerDiff(oldList, newList) {
@@ -1413,6 +1438,7 @@ export default function KrasApp() {
       .channel("trainingen-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "training_messages" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "training_attendance" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "training_staff_attendance" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "trainings" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "training_players" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversation_messages" }, refreshChats)
@@ -1707,6 +1733,8 @@ export default function KrasApp() {
           <div className="w-full lg:max-w-6xl lg:mx-auto">
           {tab === "home" && (
             <HomeScreen
+              chatReadCounts={chatReadCounts}
+              onSetStaffAttendance={setOwnStaffAttendance}
               user={currentUser}
               role={role}
               players={shownPlayers}
@@ -1943,6 +1971,7 @@ export default function KrasApp() {
               users={usersT}
               currentUser={currentUser}
               onBack={() => { setDetailTrainingId(null); if (returnTo) { setTab(returnTo); setReturnTo(null); } }}
+              onSetStaffAttendance={(status) => setOwnStaffAttendance(detailTrainingId, status)}
               onSetAttendance={(playerId, status) => {
                 const tr = trainings.find((t) => t.id === detailTrainingId);
                 if (status === "aanwezig" && tr && isTrainingFull(tr, playerId)) { flash(FULL_MESSAGE(tr)); return; }
@@ -2595,12 +2624,12 @@ function ScoreEmoji({ scale, v, title, size = "w-8 h-8 text-lg" }) {
   );
 }
 
-function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpenTraining }) {
+function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpenTraining, onSetStaffAttendance, chatReadCounts = {} }) {
   // Alleen trainingen waar de ingelogde persoon zelf bij is ingedeeld.
   const upcoming = trainings
-    .filter((t) => isInvolvedInTraining(t, user.id, players))
+    .filter((t) => isInvolvedInTraining(t, user.id, players) && !isPastTraining(t))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
-    .slice(0, 3);
+    .slice(0, 5);
   // Alleen spelers die aan de ingelogde persoon gekoppeld zijn
   const aandacht = players.filter(
     (p) => (p.coachIds || []).includes(user.id) && (p.mood <= 2 || p.fatigue <= 2 || p.physicalCondition <= 2)
@@ -2618,15 +2647,35 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
         <div className="font-bold text-slate-900 mb-2">Komende trainingen</div>
         <div className="space-y-2">
           {upcoming.length === 0 && <div className="text-sm text-stone-400">Je bent bij geen enkele training ingedeeld.</div>}
-          {upcoming.map((t) => (
-            <div key={t.id} onClick={role !== "speler" ? () => onOpenTraining(t.id) : undefined} className={`bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-between ${role !== "speler" ? "cursor-pointer" : ""}`}>
-              <div>
-                <div className="font-semibold text-sm text-slate-900">{t.name}</div>
-                <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
+          {upcoming.map((t) => {
+            const mine = (t.staffAttendance || {})[user.id] || "onbekend";
+            const isTrainer = role !== "speler" && (t.trainerIds || []).includes(user.id);
+            const unread = isTrainer && unreadChatCount(t, user.id, chatReadCounts);
+            return (
+              <div key={t.id} className="bg-white rounded-xl p-3 border border-stone-200">
+                <div onClick={role !== "speler" ? () => onOpenTraining(t.id) : undefined} className={`flex items-center justify-between ${role !== "speler" ? "cursor-pointer" : ""}`}>
+                  <div>
+                    <div className="font-semibold text-sm text-slate-900">{t.name}</div>
+                    <div className="text-xs text-stone-500">{fmtDate(t.date)} · {t.time} · {t.location}{t.maxParticipants ? ` · ${signupLabel(t)}` : ""}</div>
+                  </div>
+                  <span className="text-[10px] uppercase font-semibold text-orange-700 bg-orange-100 px-2 py-1 rounded-full">{t.type}</span>
+                </div>
+                {isTrainer && !t.cancelled && (
+                  <div className="flex gap-2 mt-2">
+                    {!isPastTraining(t) && (
+                      <>
+                        <button onClick={() => onSetStaffAttendance(t.id, "aanwezig")} className={`flex-1 text-xs font-semibold py-1.5 rounded-lg ${mine === "aanwezig" ? "bg-emerald-500 text-white" : "bg-stone-100 text-stone-600"}`}>Aanwezig</button>
+                        <button onClick={() => onSetStaffAttendance(t.id, "afwezig")} className={`flex-1 text-xs font-semibold py-1.5 rounded-lg ${mine === "afwezig" ? "bg-rose-500 text-white" : "bg-stone-100 text-stone-600"}`}>Afwezig</button>
+                      </>
+                    )}
+                    <button onClick={() => onOpenTraining(t.id)} className="relative flex-1 text-xs font-semibold py-1.5 rounded-lg bg-orange-50 text-orange-700">
+                      Bericht{unread ? <span className="absolute top-1 right-2 w-2 h-2 bg-rose-500 rounded-full" /> : null}
+                    </button>
+                  </div>
+                )}
               </div>
-              <span className="text-[10px] uppercase font-semibold text-orange-700 bg-orange-100 px-2 py-1 rounded-full">{t.type}</span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -4876,7 +4925,7 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCrea
   );
 }
 
-function TrainingDetailScreen({ training, players, users, currentUser, onBack, onSetAttendance, onDelete, onDeleteSeries, seriesStart, onSendMessage, onUpdateTraining, onCancelTraining }) {
+function TrainingDetailScreen({ training, players, users, currentUser, onBack, onSetAttendance, onSetStaffAttendance, onDelete, onDeleteSeries, seriesStart, onSendMessage, onUpdateTraining, onCancelTraining }) {
   const [showEdit, setShowEdit] = useState(false);
   const [editScope, setEditScope] = useState("instance");
   const [showAttendance, setShowAttendance] = useState(false);
@@ -4905,6 +4954,18 @@ function TrainingDetailScreen({ training, players, users, currentUser, onBack, o
           <div className="text-xs text-stone-500 mb-2">Trainer(s): {trainerUsers.map((u) => `${u.firstName} ${u.lastName}`).join(", ")}</div>
         )}
         <div className="text-xs font-semibold text-stone-600 mb-1">👥 {signupLabel(training)}{!training.maxParticipants ? " (geen maximum)" : ""}</div>
+        {(training.trainerIds || []).length > 0 && (
+          <div className="text-xs text-stone-500 mb-1">
+            Staf: {trainerUsers.map((u) => `${u.firstName} ${(training.staffAttendance || {})[u.id] === "aanwezig" ? "✓" : (training.staffAttendance || {})[u.id] === "afwezig" ? "✕" : "?"}`).join(" · ")}
+          </div>
+        )}
+        {(training.trainerIds || []).includes(currentUser.id) && !training.cancelled && !isPastTraining(training) && (
+          <div className="flex gap-2 mb-2">
+            {[["aanwezig", "Ik ben aanwezig", "bg-emerald-500"], ["afwezig", "Ik ben afwezig", "bg-rose-500"]].map(([st, label, on]) => (
+              <button key={st} onClick={() => onSetStaffAttendance(st)} className={`flex-1 text-xs font-semibold py-1.5 rounded-lg ${(training.staffAttendance || {})[currentUser.id] === st ? on + " text-white" : "bg-stone-100 text-stone-600"}`}>{label}</button>
+            ))}
+          </div>
+        )}
         <div className="text-xs text-stone-500 mb-3">✓ {counts.aanwezig} aanwezig · ✕ {counts.afwezig} afwezig · ? {counts.onbekend} onbekend</div>
         <div className="flex gap-2 mb-2">
           <button onClick={() => { setEditScope("instance"); setShowEdit(true); }} className="flex-1 bg-orange-50 text-orange-700 text-sm font-semibold py-2 rounded-lg">
