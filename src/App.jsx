@@ -2641,6 +2641,20 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
   const aandacht = players.filter(
     (p) => (p.coachIds || []).includes(user.id) && (p.mood <= 2 || p.fatigue <= 2 || p.physicalCondition <= 2)
   );
+  // Jarigen deze week (maandag t/m zondag): jouw gekoppelde spelers, de coördinator ziet alle spelers
+  const weekStart = startOfWeek(new Date());
+  const jarigen = players
+    .filter((p) => p.dob && (role === "coordinator" || (p.coachIds || []).includes(user.id)))
+    .map((p) => {
+      const [y, m, d] = String(p.dob).slice(0, 10).split("-").map(Number);
+      for (let i = 0; i < 7; i++) {
+        const day = new Date(weekStart); day.setDate(day.getDate() + i);
+        if (day.getMonth() + 1 === m && day.getDate() === d) return { p, day, age: day.getFullYear() - y };
+      }
+      return null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.day - b.day);
   return (
     <div className="p-4 space-y-4">
       <div className="bg-orange-600 text-white rounded-2xl p-4 relative overflow-hidden">
@@ -2689,6 +2703,11 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
       {role !== "speler" && (
         <div>
           <div className="font-bold text-slate-900 mb-2">Aandachtspunten spelers</div>
+          {jarigen.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-2 text-sm text-slate-800">
+              🎂 Jarig deze week: {jarigen.map(({ p, day, age }) => `${p.name} (${day.toLocaleDateString("nl-NL", { weekday: "long" })}, ${age} jaar)`).join(", ")}
+            </div>
+          )}
           <div className="space-y-2">
             {aandacht.length === 0 && <div className="text-sm text-stone-400">Geen bijzonderheden bij jouw gekoppelde spelers.</div>}
             {aandacht.map((p) => (
