@@ -5244,7 +5244,7 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
   const first = weekDays[0], last = weekDays[6];
   const monthOf = (d, withYear) => d.toLocaleDateString("nl-NL", withYear ? { month: "long", year: "numeric" } : { month: "long" });
   const weekLabel = first.getFullYear() !== last.getFullYear() ? `${monthOf(first, true)} – ${monthOf(last, true)}` : first.getMonth() !== last.getMonth() ? `${monthOf(first)} – ${monthOf(last)} ${last.getFullYear()}` : monthOf(first, true);
-  const newestFirst = schemas.map((sc, i) => ({ sc, k: recency(sc, i) })).sort((a, b) => b.k.localeCompare(a.k)).map((x) => x.sc);
+  const newestFirst = schemas.map((sc, i) => ({ sc, k: recency(sc, i) })).sort((a, b) => (isSchemaExpired(a.sc) ? 1 : 0) - (isSchemaExpired(b.sc) ? 1 : 0) || b.k.localeCompare(a.k)).map((x) => x.sc);
   const shownSchemas = showAllSchemas ? newestFirst : newestFirst.slice(0, 3);
   return (
     <div className="p-4">
@@ -5784,7 +5784,7 @@ function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, s
   const [showCreate, setShowCreate] = useState(false);
   // Meest recent = laatst aangemaakt of laatst gelogd door iemand
   const lastActivity = (sc) => [(sc.createdAt || "").slice(0, 10), ...logbook.filter((l) => l.schemaId === sc.id).map((l) => l.date || "")].reduce((m, d) => (d > m ? d : m), "");
-  const recent = (list) => list.slice().sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  const recent = (list) => list.slice().sort((a, b) => (isSchemaExpired(a) ? 1 : 0) - (isSchemaExpired(b) ? 1 : 0) || lastActivity(b).localeCompare(lastActivity(a)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   schemas = recent(schemas);
   assigned = recent(assigned);
   const ownerName = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "onbekend"; };
