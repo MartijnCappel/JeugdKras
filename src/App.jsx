@@ -5253,12 +5253,13 @@ function SpelerEigenScreen({ player, trainings, schemas = [], schemaLogs = [], s
           <div className="grid grid-cols-3 gap-2">
             {shownSchemas.map((sc) => {
               const Icon = SCHEMA_TYPE_ICON[sc.type] || ClipboardList;
+              const expired = isSchemaExpired(sc);
               const unread = !seenSchemaIds.includes(sc.id) || changedSchemaIds.has(sc.id);
               return (
-                <button key={sc.id} onClick={() => onOpenSchema(sc.id)} title={sc.name} aria-label={sc.name} className="relative bg-white rounded-xl border border-stone-200 py-3 px-1.5 flex flex-col items-center justify-start gap-1.5 text-orange-700">
+                <button key={sc.id} onClick={() => onOpenSchema(sc.id)} title={sc.name} aria-label={sc.name} className={`relative rounded-xl border py-3 px-1.5 ${expired ? "bg-stone-100 border-stone-200 text-stone-400 opacity-60 grayscale" : "bg-white border-stone-200 text-orange-700"} flex flex-col items-center justify-start gap-1.5`}>
                   {unread && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full" />}
                   <Icon size={26} />
-                  <span className="text-[11px] font-semibold leading-tight text-slate-800 text-center line-clamp-2 break-words w-full">{sc.name}</span>
+                  <span className={`text-[11px] font-semibold leading-tight text-center line-clamp-2 break-words w-full ${expired ? "text-stone-400" : "text-slate-800"}`}>{sc.name}</span>
                   <FillDots n={schemaLogs.filter((l) => l.schemaId === sc.id).length} />
                 </button>
               );
