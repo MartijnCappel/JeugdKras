@@ -404,6 +404,7 @@ const TABS = {
     { key: "team", label: "Team", icon: ArrowLeftRight },
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "trainingen", label: "Trainingen", icon: Calendar },
+    { key: "assistent", label: "Assistent", icon: Sparkles },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
   ],
@@ -2251,7 +2252,7 @@ export default function KrasApp() {
             />
           )}
 
-          {tab === "assistent" && role === "trainer" && <AssistentScreen />}
+          {tab === "assistent" && (role === "trainer" || role === "begeleider") && <AssistentScreen />}
 
           {tab === "berichten" && (
             <div className={activeConvoId ? "hidden" : ""}>
