@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import CoordinatorAssistent, { nieuwGesprek } from "./CoordinatorAssistent";
+import Assistent, { nieuwGesprek } from "./Assistent";
 import Bronnen from "./Bronnen";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
@@ -416,6 +416,7 @@ const TABS = {
     { key: "spelers", label: "Spelers", icon: Users },
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "trainingen", label: "Trainingen", icon: Calendar },
+    { key: "assistent", label: "Assistent", icon: Sparkles },
     { key: "bronnen", label: "Bronnen", icon: FileText },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
@@ -1635,8 +1636,9 @@ export default function KrasApp() {
   function resolveTeams(names = []) {
     const hit = (list) => (list || []).some((t) => names.includes(t));
     return {
-      playerIds: players.filter((p) => hit(p.teams)).map((p) => p.id),
-      trainerIds: usersT.filter((u) => isStaff(u) && u.status === "actief" && hit(u.teamNames)).map((u) => u.id),
+      playerIds: shownPlayers.filter((p) => hit(p.teams)).map((p) => p.id),
+      // Een trainer of begeleider ziet niet bij welke teams collega's horen, en doet zelf altijd mee.
+      trainerIds: usersT.filter((u) => isStaff(u) && u.status === "actief" && (hit(u.teamNames) || (u.id === currentUser.id && names.length > 0 && (role === "trainer" || role === "begeleider")))).map((u) => u.id),
     };
   }
   const bronNaam = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : ""; };
@@ -2283,8 +2285,10 @@ export default function KrasApp() {
             />
           )}
 
-          {tab === "assistent" && role === "coordinator" && (
-            <CoordinatorAssistent
+          {tab === "assistent" && isSchemaStaff && (
+            <Assistent
+              role={role}
+              oudeLink={role === "trainer" || role === "begeleider" ? STAF_ASSISTENT_URL : null}
               currentUserId={currentUser.id}
               userName={bronNaam}
               chat={assistChat}
@@ -2301,7 +2305,6 @@ export default function KrasApp() {
             />
           )}
           {tab === "bronnen" && (role === "trainer" || role === "specialist") && <Bronnen role={role} currentUserId={currentUser.id} userName={bronNaam} flash={flash} />}
-          {tab === "assistent" && (role === "trainer" || role === "begeleider") && <AssistentScreen />}
 
           {tab === "berichten" && (
             <div className={activeConvoId ? "hidden" : ""}>
@@ -3896,29 +3899,6 @@ function GoalsReadOnly({ goals = [] }) {
 const STAF_ASSISTENT_URL = "https://notebook.google.com/notebook/acbdfabd-cb62-4096-bba6-59bdcf244176/preview?utm_source=gemini_notebook&utm_medium=referral";
 
 // Staf Assistent: Gemini Notebook van HV KRAS Volendam (opent in een eigen venster; Google staat insluiten niet toe)
-function AssistentScreen() {
-  return (
-    <div className="p-4">
-      <div className="bg-white rounded-xl border border-stone-200 p-4">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Sparkles size={20} /></div>
-          <div className="font-bold text-slate-900">AI Assistent voor de staf van Kras Volendam</div>
-        </div>
-        <p className="text-sm text-slate-700 mb-3">Als je een Google-account hebt kun je gebruik maken van de AI assistent die we aan het ontwikkelen zijn.</p>
-        <ul className="text-sm text-slate-700 mb-3 list-disc pl-5 space-y-1">
-          <li>Vraag een training voor je voor te bereiden met een bepaald onderwerp</li>
-          <li>Spar over het organiseren van een toernooi</li>
-          <li>Vraag een document te maken met algemene voedingstips</li>
-        </ul>
-        <p className="text-sm text-slate-700 mb-4">Let op, we zijn nog maar net bezig en uiteindelijk bepaal jij of de kwaliteit goed genoeg is of niet!!!</p>
-        <a href={STAF_ASSISTENT_URL} target="_blank" rel="noopener noreferrer" className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-2">
-          Open Staf Assistent <ExternalLink size={16} />
-        </a>
-      </div>
-    </div>
-  );
-}
-
 function RagDot({ rag, closed, size = 20 }) {
   const c = RAG_COLOR[rag] || "#a8a29e";
   const style = closed

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { Sparkles, Send, FileText, Calendar, Plus, Copy, Check, ClipboardList, Pencil } from "lucide-react";
+import { Sparkles, Send, FileText, Calendar, Plus, Copy, Check, ClipboardList, Pencil, ExternalLink } from "lucide-react";
 import Bronnen from "./Bronnen";
 
 const VOORBEELDEN = [
@@ -76,7 +76,7 @@ const KNOP_VOL = `${KNOP} bg-orange-600 text-white`;
 const KNOP_LEEG = `${KNOP} border border-stone-300 text-slate-700`;
 
 // Trainingen en wedstrijden die de assistent klaarzet. Pas na een tik op de knop komen ze in de agenda.
-function AgendaKaart({ items, resolveTeams, inAgenda, onAdd, onEdit }) {
+function AgendaKaart({ alleenEigen, items, resolveTeams, inAgenda, onAdd, onEdit }) {
   const rijen = items.map((t, i) => ({ t, i, ...resolveTeams(t.teams), klaar: t.klaar || inAgenda(t), compleet: !!(t.date && t.time && t.location) }));
   const open = rijen.filter((r) => !r.klaar && r.compleet);
   return (
@@ -88,7 +88,7 @@ function AgendaKaart({ items, resolveTeams, inAgenda, onAdd, onEdit }) {
           <div className="text-xs text-stone-600">
             {t.date ? datumTekst(t.date) : "Nog geen datum"} · {t.time || "nog geen tijd"} · {t.location || "nog geen locatie"}{t.weeks ? ` · ${t.weeks} weken achter elkaar` : ""}
           </div>
-          <div className="text-xs text-stone-600">{t.teams.length ? `${t.teams.join(", ")}: ${playerIds.length} spelers, ${trainerIds.length} staf` : "Nog niemand ingedeeld"}</div>
+          <div className="text-xs text-stone-600">{t.teams.length ? `${t.teams.join(", ")}: ${playerIds.length} ${alleenEigen ? "aan jou gekoppelde " : ""}spelers, ${trainerIds.length} staf` : "Nog niemand ingedeeld"}</div>
           <Uitklap text={t.notes} />
           {klaar ? (
             <div className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5 mt-3"><Check size={16} /> Staat in de agenda</div>
@@ -155,13 +155,14 @@ function SchemaKaart({ schema, flash }) {
 }
 
 // Het gesprek staat in de app zelf (chat/setChat), zodat het blijft staan als je van tabblad wisselt. Het wordt niet opgeslagen.
-export default function CoordinatorAssistent({ chat, setChat, flash, currentUserId, userName, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
+export default function Assistent({ role, oudeLink, chat, setChat, flash, currentUserId, userName, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
   const [text, setText] = useState("");
   const [bronnen, setBronnen] = useState(false);
   const end = useRef(null);
   const laatsteVraag = useRef(null);
   const laatsteIndex = chat.messages.map((m) => m.role).lastIndexOf("user");
   const { messages, busy, error } = chat;
+  const alleenEigen = role === "trainer" || role === "begeleider"; // zien alleen hun gekoppelde spelers
 
   useEffect(() => {
     if (!messages.length) return;
@@ -175,7 +176,7 @@ export default function CoordinatorAssistent({ chat, setChat, flash, currentUser
     // Na uitloggen of "nieuw gesprek" hoort een laat antwoord niet meer in beeld te komen.
     const update = (fn) => setChat((c) => (c.id === id ? fn(c) : c));
     update((c) => ({ ...c, messages: list, busy: true, error: "" }));
-    const { data, error: err } = await supabase.functions.invoke("assistent", { body: { messages: list.slice(-20).map(toApi), context: { teams, locaties: locations } } });
+    const { data, error: err } = await supabase.functions.invoke("assistent", { body: { messages: list.slice(-20).map(toApi), context: { teams, locaties: locations, rol: role } } });
     if (err) { const msg = await foutTekst(err); update((c) => ({ ...c, busy: false, error: msg })); return; }
     update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, agenda: data.agenda || (data.training ? [{ teams: [], ...data.training }] : []), schemas: data.schemas || [], schema: data.schema }] }));
   }
@@ -201,7 +202,7 @@ export default function CoordinatorAssistent({ chat, setChat, flash, currentUser
       </div></div>
     );
   }
-  if (bronnen) return <Bronnen role="coordinator" currentUserId={currentUserId} userName={userName} onBack={() => setBronnen(false)} flash={flash} />;
+  if (bronnen) return <Bronnen role={role} currentUserId={currentUserId} userName={userName} onBack={() => setBronnen(false)} flash={flash} />;
 
   return (
     <div className="min-h-full flex flex-col max-w-3xl mx-auto">
@@ -220,6 +221,7 @@ export default function CoordinatorAssistent({ chat, setChat, flash, currentUser
             <div className="space-y-2">
               {VOORBEELDEN.map((v) => <button key={v} onClick={() => stuur(v)} className="w-full text-left text-sm border border-stone-200 rounded-lg px-3 py-2.5 text-slate-700 hover:bg-stone-50">{v}</button>)}
             </div>
+            {oudeLink && <a href={oudeLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 mt-3 py-1">Vorige assistent (Gemini) openen <ExternalLink size={12} /></a>}
           </div>
         )}
         {messages.map((m, i) => (
@@ -227,7 +229,7 @@ export default function CoordinatorAssistent({ chat, setChat, flash, currentUser
             <div className={`rounded-xl px-3 py-2 text-sm break-words ${m.role === "user" ? "bg-orange-100 text-slate-900 max-w-[85%] whitespace-pre-wrap" : "bg-white border border-stone-200 text-slate-800"}`}>
               {m.role === "user" ? m.text : <Tekst text={m.text} />}
             </div>
-            {m.agenda?.length > 0 && <AgendaKaart items={m.agenda} resolveTeams={resolveTeams} inAgenda={inAgenda} onAdd={onAddTrainings} onEdit={(k) => onEditTraining(m.agenda[k], () => zetKlaar(i, "agenda", k))} />}
+            {m.agenda?.length > 0 && <AgendaKaart alleenEigen={alleenEigen} items={m.agenda} resolveTeams={resolveTeams} inAgenda={inAgenda} onAdd={onAddTrainings} onEdit={(k) => onEditTraining(m.agenda[k], () => zetKlaar(i, "agenda", k))} />}
             {(m.schemas || []).map((x, k) => (
               <SchemaVoorstel key={k} schema={x} typeLabel={schemaTypes[x.type] || x.type} aantal={resolveTeams(x.teams).playerIds.length} onEdit={() => onEditSchema(x, () => zetKlaar(i, "schemas", k))} />
             ))}

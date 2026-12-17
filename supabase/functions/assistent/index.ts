@@ -14,7 +14,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const INSTRUCTIES = `Je bent de assistent van handbalclub HV KRAS/Volendam, in de KrasApp. Je helpt de coördinator met het clubbeleid, het maken van handbaltrainingen en het organiseren van toernooien. Antwoord in helder, kort Nederlands.
+const INSTRUCTIES = `Je bent de assistent van handbalclub HV KRAS/Volendam, in de KrasApp. Je helpt de staf (coördinator, trainers, begeleiders en specialisten) met het clubbeleid, het maken van handbaltrainingen en het organiseren van toernooien. Antwoord in helder, kort Nederlands.
 
 Beleid
 - Baseer antwoorden over clubbeleid alleen op de beleidsstukken hieronder en noem de titel van het stuk. Staat het er niet in, zeg dat dan en verzin geen beleid. Algemeen advies mag, als je erbij zegt dat het geen clubbeleid is.
@@ -242,7 +242,9 @@ export function leesSchema(s: Json, ctx: Json) {
 // De app stuurt de namen van teams en locaties mee. Nooit namen van personen.
 function leesContext(raw: any) {
   const lijst = (v: unknown) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 100).map((x) => x.trim().slice(0, 80));
-  return { teams: lijst(raw?.teams), locaties: lijst(raw?.locaties) };
+  // De rol is alleen voor de toon van het antwoord. Rechten regelt de database.
+  const rol = ({ coordinator: "coördinator", trainer: "trainer", begeleider: "begeleider", specialist: "specialist" } as Json)[String(raw?.rol)] || "lid van de staf";
+  return { teams: lijst(raw?.teams), locaties: lijst(raw?.locaties), rol };
 }
 
 // Een kalender in de instructie voorkomt rekenfouten bij "volgende week dinsdag".
@@ -291,7 +293,7 @@ export async function handler(req: Request): Promise<Response> {
     }
     const mag = await gate.json();
     if (mag === "limiet") return antwoord(429, { error: "Je hebt het maximum aantal vragen voor vandaag bereikt. Morgen kun je weer verder." });
-    if (mag !== "ok") return antwoord(403, { error: "De assistent is alleen beschikbaar voor de coördinator." });
+    if (mag !== "ok") return antwoord(403, { error: "De assistent is alleen beschikbaar voor de staf." });
 
     const haal = async (vraag: string) => {
       const res = await fetch(base + "club_documents?" + vraag, { headers });
@@ -308,11 +310,11 @@ export async function handler(req: Request): Promise<Response> {
       ? docs.map((d) => `<beleidsstuk titel=${JSON.stringify(d.title)}>\n${d.content}\n</beleidsstuk>`).join("\n\n")
       : "Er zijn nog geen beleidsstukken toegevoegd.";
     const lijst = (cat: string) => bronnen.map((d, i) => ({ ...d, nr: i + 1 }) as Json).filter((d) => d.category === cat)
-      .map((d) => `${d.nr}. ${JSON.stringify(d.title)}: ${d.intro.replace(/\s+/g, " ")}`).join("\n") || "Nog geen documenten.";
+      .map((d) => `${d.nr}. ${JSON.stringify(d.title)}: ${d.intro.replace(/\s+/g, " ")}`).join("\n") || "Geen documenten beschikbaar voor deze gebruiker.";
     const vandaag = new Date().toLocaleDateString("nl-NL", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const system = [
       { type: "text", text: `${INSTRUCTIES}\n\n# Beleidsstukken\n${beleid}\n\n# Oefenstof\n${lijst("oefenstof")}\n\n# Specialisatie\n${lijst("specialisatie")}`, cache_control: { type: "ephemeral" } },
-      { type: "text", text: `Vandaag is het ${vandaag}.\nKalender: ${kalender(70)}\nTeams: ${ctx.teams.join(", ") || "onbekend"}\nLocaties: ${ctx.locaties.join(", ") || "onbekend"}` },
+      { type: "text", text: `De gebruiker is ${ctx.rol}.\nVandaag is het ${vandaag}.\nKalender: ${kalender(70)}\nTeams: ${ctx.teams.join(", ") || "onbekend"}\nLocaties: ${ctx.locaties.join(", ") || "onbekend"}` },
     ];
 
     const signal = AbortSignal.timeout(120_000);

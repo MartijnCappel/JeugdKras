@@ -1,4 +1,5 @@
--- KrasApp: AI-assistent. Voorlopig alleen voor de coördinator.
+-- KrasApp: AI-assistent. Hier alleen voor de coördinator; 029 zet hem open voor de hele staf.
+-- Draai je dit bestand opnieuw, draai dan daarna ook 028 en 029 opnieuw.
 -- Draai in de Supabase SQL Editor (veilig om opnieuw te draaien).
 
 -- Wie mag de assistent gebruiken? Later uitbreiden naar trainers? Pas dan alleen deze functie aan, bijvoorbeeld:

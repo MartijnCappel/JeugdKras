@@ -6,15 +6,16 @@ import { leesBestand, bestandFout, schoon } from "./bestandTekst";
 const MAX_DOC = 150000;
 const BESTANDEN = ".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 
-// Wie wat mag, wordt afgedwongen in de database (supabase/028_bronnen.sql). Houd deze lijst daaraan gelijk.
+// Wie wat mag, wordt afgedwongen in de database (supabase/028 en 029). Houd deze lijst daaraan gelijk.
 const GROEPEN = [
-  { key: "beleid", label: "Beleid", uitleg: "Beleidsstukken en afspraken van de club.", rollen: ["coordinator"] },
-  { key: "oefenstof", label: "Oefenstof", uitleg: "Oefeningen en trainingen.", rollen: ["coordinator", "trainer", "specialist"] },
+  { key: "beleid", label: "Beleid", uitleg: "Beleidsstukken en afspraken van de club.", rollen: ["coordinator"], lezen: ["trainer", "begeleider", "specialist"] },
+  { key: "oefenstof", label: "Oefenstof", uitleg: "Oefeningen en trainingen.", rollen: ["coordinator", "trainer", "specialist"], lezen: ["begeleider"] },
   { key: "specialisatie", label: "Specialisatie", uitleg: "Bijvoorbeeld kracht, voeding, herstel of sportpsychologie.", rollen: ["coordinator", "specialist"] },
 ];
 
 export default function Bronnen({ role, currentUserId, userName, onBack, flash }) {
-  const groepen = GROEPEN.filter((g) => g.rollen.includes(role));
+  const zichtbaar = GROEPEN.filter((g) => g.rollen.includes(role) || g.lezen?.includes(role));
+  const groepen = GROEPEN.filter((g) => g.rollen.includes(role)); // waar je aan mag toevoegen
   const [groep, setGroep] = useState(groepen.length === 1 ? groepen[0].key : "");
   const [open, setOpen] = useState(null); // { id, tekst } van het document dat je leest
   const [docs, setDocs] = useState(null);
@@ -98,10 +99,10 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
     <div className="p-4 max-w-2xl mx-auto">
       {onBack && <button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-orange-600 mb-3 py-1"><ArrowLeft size={16} /> Terug naar gesprek</button>}
       <div className="font-bold text-slate-900">Bronnen</div>
-      <p className="text-sm text-stone-600 mb-3">De AI-assistent van de club gebruikt deze documenten. Zet er geen persoonsgegevens in en voeg alleen materiaal toe dat de club mag gebruiken.</p>
+      <p className="text-sm text-stone-600 mb-3">De AI-assistent van de club gebruikt deze documenten. {groepen.length > 0 && "Zet er geen persoonsgegevens in en voeg alleen materiaal toe dat de club mag gebruiken."}</p>
       {fout && <div className="text-sm text-rose-700 bg-rose-50 rounded-lg p-3 mb-3">{fout}</div>}
       {docs === null && <div className="text-sm text-stone-500 mb-4">Laden…</div>}
-      {docs && groepen.map((g) => {
+      {docs && zichtbaar.map((g) => {
         const lijst = docs.filter((d) => d.category === g.key);
         return (
           <section key={g.key} aria-label={g.label} className="mb-5">
@@ -131,7 +132,7 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
           </section>
         );
       })}
-      <div className="bg-white border border-stone-200 rounded-xl p-3">
+      {groepen.length > 0 && <div className="bg-white border border-stone-200 rounded-xl p-3">
         <div className="font-semibold text-sm text-slate-900 mb-2">Document toevoegen</div>
         {groepen.length > 1 && (
           <div role="group" aria-label="Groep" className="flex flex-wrap gap-1.5 mb-3">
@@ -154,7 +155,7 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
         {teLang && <div className="text-xs text-rose-700 mb-1">Deze tekst is te lang. Splits hem op in stukken van maximaal 150.000 tekens.</div>}
         {!groep && content.trim() && <div className="text-xs text-stone-600 mb-2">Kies hierboven eerst in welke groep dit document hoort.</div>}
         <button disabled={busy || !!leest || teLang || !groep || !title.trim() || !content.trim()} onClick={bewaar} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : groep ? `Toevoegen aan ${GROEPEN.find((g) => g.key === groep).label}` : "Toevoegen"}</button>
-      </div>
+      </div>}
     </div>
   );
 }
