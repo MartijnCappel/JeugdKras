@@ -96,7 +96,7 @@ Zet nooit de `service_role` key of het database-wachtwoord in de code.
 
 ### AI-assistent (coördinator, trainer, begeleider, specialist)
 
-1. Draai `supabase/027_assistent.sql` en daarna `supabase/028_bronnen.sql` en `supabase/029_assistent_voor_staf.sql` in de SQL Editor.
+1. Draai `supabase/027_assistent.sql` en daarna `supabase/028_bronnen.sql` `supabase/029_assistent_voor_staf.sql` en `supabase/030_nhv.sql` in de SQL Editor.
 2. Maak in Supabase onder Edge Functions een functie met de naam `assistent` en plak de inhoud van `supabase/functions/assistent/index.ts`.
 3. Maak een API-sleutel in de Claude Console (met een maandlimiet) en zet die in Supabase onder Edge Functions > Secrets als `ANTHROPIC_API_KEY`.
 4. Voeg documenten toe. Coördinator: Assistent > Bronnen (alle groepen). Trainer: tabblad Bronnen (oefenstof). Specialist: tabblad Bronnen (oefenstof en specialisatie).

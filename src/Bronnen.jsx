@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { FileText, Trash2, ArrowLeft, Upload, Link, X } from "lucide-react";
+import { FileText, Trash2, ArrowLeft, Upload, Link, X, ChevronRight } from "lucide-react";
 import { leesBestand, bestandFout, schoon } from "./bestandTekst";
 
 const MAX_DOC = 150000;
 const BESTANDEN = ".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 
-// Wie wat mag, wordt afgedwongen in de database (supabase/028 en 029). Houd deze lijst daaraan gelijk.
+// Wie wat mag, wordt afgedwongen in de database (supabase/028, 029 en 030). Houd deze lijst daaraan gelijk.
 const GROEPEN = [
   { key: "beleid", label: "Beleid", uitleg: "Beleidsstukken en afspraken van de club.", rollen: ["coordinator"], lezen: ["trainer", "begeleider", "specialist"] },
   { key: "oefenstof", label: "Oefenstof", uitleg: "Oefeningen en trainingen.", rollen: ["coordinator", "trainer", "specialist"], lezen: ["begeleider"] },
+  { key: "nhv", label: "NHV", uitleg: "Reglementen en materiaal van het Nederlands Handbal Verbond.", rollen: ["coordinator"], lezen: ["trainer", "begeleider", "specialist"] },
   { key: "specialisatie", label: "Specialisatie", uitleg: "Bijvoorbeeld kracht, voeding, herstel of sportpsychologie.", rollen: ["coordinator", "specialist"] },
 ];
 
@@ -17,6 +18,7 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
   const zichtbaar = GROEPEN.filter((g) => g.rollen.includes(role) || g.lezen?.includes(role));
   const groepen = GROEPEN.filter((g) => g.rollen.includes(role)); // waar je aan mag toevoegen
   const [groep, setGroep] = useState(groepen.length === 1 ? groepen[0].key : "");
+  const [uit, setUit] = useState([]); // uitgeklapte onderwerpen; standaard alles dicht
   const [open, setOpen] = useState(null); // { id, tekst } van het document dat je leest
   const [docs, setDocs] = useState(null);
   const [fout, setFout] = useState("");
@@ -105,13 +107,20 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
       {docs && zichtbaar.map((g) => {
         const lijst = docs.filter((d) => d.category === g.key);
         const gekozen = lijst.find((d) => d.id === open?.id);
+        const isUit = uit.includes(g.key);
         return (
-          <section key={g.key} aria-label={g.label} className="mb-5">
-            <div className="flex items-baseline justify-between">
-              <h3 className="font-semibold text-sm text-slate-900">{g.label}</h3>
-              <span className="text-xs text-stone-500">{lijst.length} {lijst.length === 1 ? "document" : "documenten"}</span>
-            </div>
-            <div className="text-xs text-stone-500 mb-2">{g.uitleg}</div>
+          <section key={g.key} aria-label={g.label} className="mb-2">
+            <h3>
+              <button onClick={() => { setUit(isUit ? uit.filter((k) => k !== g.key) : [...uit, g.key]); if (isUit && gekozen) setOpen(null); }} aria-expanded={isUit} className="w-full flex items-center gap-2 bg-white border border-stone-200 rounded-xl px-3 py-3 text-left">
+                <ChevronRight size={16} className={`text-orange-600 shrink-0 transition-transform ${isUit ? "rotate-90" : ""}`} />
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold text-sm text-slate-900">{g.label}</span>
+                  <span className="block text-xs text-stone-500">{g.uitleg}</span>
+                </span>
+                <span className="text-xs text-stone-500 shrink-0">{lijst.length}</span>
+              </button>
+            </h3>
+            {isUit && <div className="pt-2">
             {lijst.length === 0 && <div className="text-sm text-stone-500">Nog geen documenten.</div>}
             <div className="grid grid-cols-4 sm:grid-cols-6 gap-1">
               {lijst.map((d) => (
@@ -134,6 +143,7 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
                 <div className="border-t border-stone-100 px-3 py-2.5 text-sm text-slate-700 whitespace-pre-wrap break-words max-h-96 overflow-y-auto">{open.tekst === null ? "Laden…" : open.tekst}</div>
               </div>
             )}
+            </div>}
           </section>
         );
       })}
