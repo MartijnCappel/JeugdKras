@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { Sparkles, Send, FileText, Trash2, Calendar, Plus, ArrowLeft, Copy, Upload } from "lucide-react";
+import { Sparkles, Send, FileText, Trash2, Calendar, Plus, ArrowLeft, Copy, Upload, Check, ClipboardList, Pencil } from "lucide-react";
 import { leesPdf, pdfFout } from "./pdfTekst";
 
 const VOORBEELDEN = [
   "Wat zegt ons beleid over speeltijd?",
+  "Zet een wedstrijd in de agenda",
   "Maak een training van 60 minuten voor 14 spelers onder 13, over schieten uit de opbouw",
+  "Maak een krachtschema voor de jeugd zonder materiaal",
   "Maak een speelschema voor 8 teams op 2 velden, start 10:00",
 ];
 const MAX_DOC = 150000;
@@ -13,7 +15,12 @@ const MAX_DOC = 150000;
 // Wat de assistent van eerdere beurten terugkrijgt, inclusief voorstellen, zodat "maak hem korter" werkt.
 function toApi(m) {
   let content = m.text;
-  if (m.training) content += `\n\n[Voorgestelde training: ${m.training.name}, ${m.training.type}, ${m.training.duration} minuten]\n${m.training.notes}`;
+  (m.agenda || []).forEach((t) => {
+    content += `\n\n[Klaargezet voor de agenda: ${t.name}, ${t.type}, ${t.date || "geen datum"} ${t.time || ""}, ${t.duration} minuten, ${t.location || "geen locatie"}, teams: ${t.teams.join(", ") || "geen"}${t.weeks ? `, ${t.weeks} weken` : ""}${t.klaar ? "; door de gebruiker toegevoegd" : ""}]\n${t.notes}`;
+  });
+  (m.schemas || []).forEach((x) => {
+    content += `\n\n[Klaargezet schema: ${x.name}, ${x.type}, teams: ${x.teams.join(", ") || "geen"}${x.klaar ? "; door de gebruiker opgeslagen" : ""}]\n${x.description}\n${x.items.map((o) => `- ${o.label}: ${o.hint}`).join("\n")}`;
+  });
   if (m.schema) content += `\n\n[Getoond speelschema, einde ${m.schema.eindtijd}]\n` + schemaTekst(m.schema);
   return { role: m.role, content: content.slice(0, 20000) };
 }
@@ -49,16 +56,71 @@ function Tekst({ text }) {
   );
 }
 
-function TrainingKaart({ training, onPlan }) {
+function datumTekst(iso) {
+  return new Date(iso + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", month: "long" });
+}
+
+function Uitklap({ text }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  const lang = text.length > 400 || text.split("\n").length > 8;
+  return (
+    <div className="mt-2">
+      <div className={`text-sm text-slate-700 whitespace-pre-wrap break-words ${lang && !open ? "max-h-40 overflow-hidden" : ""}`}>{text}</div>
+      {lang && <button onClick={() => setOpen(!open)} className="text-xs font-semibold text-orange-600 py-1">{open ? "Minder tonen" : "Alles tonen"}</button>}
+    </div>
+  );
+}
+
+const KNOP = "flex-1 font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-2";
+const KNOP_VOL = `${KNOP} bg-orange-600 text-white`;
+const KNOP_LEEG = `${KNOP} border border-stone-300 text-slate-700`;
+
+// Trainingen en wedstrijden die de assistent klaarzet. Pas na een tik op de knop komen ze in de agenda.
+function AgendaKaart({ items, resolveTeams, inAgenda, onAdd, onEdit }) {
+  const rijen = items.map((t, i) => ({ t, i, ...resolveTeams(t.teams), klaar: t.klaar || inAgenda(t), compleet: !!(t.date && t.time && t.location) }));
+  const open = rijen.filter((r) => !r.klaar && r.compleet);
+  return (
+    <div className="mt-2 space-y-2">
+      {rijen.map(({ t, i, playerIds, trainerIds, klaar, compleet }) => (
+        <div key={i} className="bg-white rounded-xl border border-orange-300 p-3">
+          <div className="font-bold text-sm text-slate-900 break-words">{t.name}</div>
+          <div className="text-xs text-stone-600">{t.type} · {t.duration} min{t.maxParticipants ? ` · max. ${t.maxParticipants}` : ""}</div>
+          <div className="text-xs text-stone-600">
+            {t.date ? datumTekst(t.date) : "Nog geen datum"} · {t.time || "nog geen tijd"} · {t.location || "nog geen locatie"}{t.weeks ? ` · ${t.weeks} weken achter elkaar` : ""}
+          </div>
+          <div className="text-xs text-stone-600">{t.teams.length ? `${t.teams.join(", ")}: ${playerIds.length} spelers, ${trainerIds.length} staf` : "Nog niemand ingedeeld"}</div>
+          <Uitklap text={t.notes} />
+          {klaar ? (
+            <div className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5 mt-3"><Check size={16} /> Staat in de agenda</div>
+          ) : (
+            <div className="flex gap-2 mt-3">
+              <button onClick={() => onEdit(i)} className={compleet ? KNOP_LEEG : KNOP_VOL}><Pencil size={16} /> {compleet ? "Aanpassen" : "Aanvullen en inplannen"}</button>
+              {compleet && <button onClick={() => onAdd([t])} className={KNOP_VOL}><Calendar size={16} /> Toevoegen</button>}
+            </div>
+          )}
+        </div>
+      ))}
+      {open.length > 1 && <button onClick={() => onAdd(open.map((r) => r.t))} className={`${KNOP_VOL} w-full`}><Calendar size={16} /> Alle {open.length} toevoegen aan de agenda</button>}
+      {rijen.some((r) => !r.klaar) && <div className="text-[11px] text-stone-500">Ingedeelde spelers en staf zien het direct in hun agenda, met de uitwerking.</div>}
+    </div>
+  );
+}
+
+function SchemaVoorstel({ schema, typeLabel, aantal, onEdit }) {
   return (
     <div className="bg-white rounded-xl border border-orange-300 p-3 mt-2">
-      <div className="font-bold text-sm text-slate-900">{training.name}</div>
-      <div className="text-xs text-stone-500 mb-2">{training.type} · {training.duration} min</div>
-      <div className="text-sm text-slate-700 whitespace-pre-wrap break-words mb-3">{training.notes}</div>
-      <button onClick={() => onPlan(training)} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-2">
-        <Calendar size={16} /> Inplannen
-      </button>
-      <div className="text-[11px] text-stone-500 mt-1.5">Je kunt alles nog aanpassen. Deelnemers kunnen de uitwerking lezen.</div>
+      <div className="font-bold text-sm text-slate-900 break-words">{schema.name}</div>
+      <div className="text-xs text-stone-600">{typeLabel}{schema.endDate ? ` · tot ${datumTekst(schema.endDate)}` : ""} · {schema.teams.length ? `${schema.teams.join(", ")}: ${aantal} spelers` : "nog niemand gekozen"}</div>
+      <p className="text-sm text-slate-700 whitespace-pre-wrap break-words mt-2">{schema.description}</p>
+      <ul className="text-sm text-slate-700 mt-2 space-y-1.5">
+        {schema.items.map((o) => <li key={o.id} className="break-words"><strong>{o.label}</strong>{o.hint ? `: ${o.hint}` : ""}</li>)}
+      </ul>
+      {schema.klaar ? (
+        <div className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5 mt-3"><Check size={16} /> Opgeslagen bij Schema's</div>
+      ) : (
+        <button onClick={onEdit} className={`${KNOP_VOL} w-full mt-3`}><ClipboardList size={16} /> Controleren en opslaan</button>
+      )}
     </div>
   );
 }
@@ -187,7 +249,7 @@ function Beleidsstukken({ onBack, flash }) {
 }
 
 // Het gesprek staat in de app zelf (chat/setChat), zodat het blijft staan als je van tabblad wisselt. Het wordt niet opgeslagen.
-export default function CoordinatorAssistent({ chat, setChat, onPlanTraining, flash }) {
+export default function CoordinatorAssistent({ chat, setChat, flash, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
   const [text, setText] = useState("");
   const [beleid, setBeleid] = useState(false);
   const end = useRef(null);
@@ -207,9 +269,14 @@ export default function CoordinatorAssistent({ chat, setChat, onPlanTraining, fl
     // Na uitloggen of "nieuw gesprek" hoort een laat antwoord niet meer in beeld te komen.
     const update = (fn) => setChat((c) => (c.id === id ? fn(c) : c));
     update((c) => ({ ...c, messages: list, busy: true, error: "" }));
-    const { data, error: err } = await supabase.functions.invoke("assistent", { body: { messages: list.slice(-20).map(toApi) } });
+    const { data, error: err } = await supabase.functions.invoke("assistent", { body: { messages: list.slice(-20).map(toApi), context: { teams, locaties: locations } } });
     if (err) { const msg = await foutTekst(err); update((c) => ({ ...c, busy: false, error: msg })); return; }
-    update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, training: data.training, schema: data.schema }] }));
+    update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, agenda: data.agenda || (data.training ? [{ teams: [], ...data.training }] : []), schemas: data.schemas || [], schema: data.schema }] }));
+  }
+  // Na opslaan via het formulier: kaart op "klaar" zetten, zodat iets niet dubbel wordt toegevoegd.
+  function zetKlaar(mi, soort, i) {
+    const id = chat.id;
+    setChat((c) => (c.id !== id ? c : { ...c, messages: c.messages.map((m, x) => (x !== mi ? m : { ...m, [soort]: m[soort].map((v, y) => (y === i ? { ...v, klaar: true } : v)) })) }));
   }
   function stuur(t) {
     const schoon = t.trim();
@@ -243,7 +310,7 @@ export default function CoordinatorAssistent({ chat, setChat, onPlanTraining, fl
               <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Sparkles size={20} /></div>
               <div className="font-bold text-slate-900">Waar kan ik mee helpen?</div>
             </div>
-            <p className="text-sm text-slate-700 mb-3">Ik ben een AI-assistent voor clubbeleid, trainingen en toernooien. Ik kan fouten maken, dus controleer wat ik voorstel.</p>
+            <p className="text-sm text-slate-700 mb-3">Ik ben een AI-assistent voor clubbeleid, trainingen en toernooien. Ik kan ook trainingen, wedstrijden en schema's voor je klaarzetten. Ik kan fouten maken, dus controleer alles voordat je het toevoegt.</p>
             <div className="space-y-2">
               {VOORBEELDEN.map((v) => <button key={v} onClick={() => stuur(v)} className="w-full text-left text-sm border border-stone-200 rounded-lg px-3 py-2.5 text-slate-700 hover:bg-stone-50">{v}</button>)}
             </div>
@@ -254,7 +321,10 @@ export default function CoordinatorAssistent({ chat, setChat, onPlanTraining, fl
             <div className={`rounded-xl px-3 py-2 text-sm break-words ${m.role === "user" ? "bg-orange-100 text-slate-900 max-w-[85%] whitespace-pre-wrap" : "bg-white border border-stone-200 text-slate-800"}`}>
               {m.role === "user" ? m.text : <Tekst text={m.text} />}
             </div>
-            {m.training && <TrainingKaart training={m.training} onPlan={onPlanTraining} />}
+            {m.agenda?.length > 0 && <AgendaKaart items={m.agenda} resolveTeams={resolveTeams} inAgenda={inAgenda} onAdd={onAddTrainings} onEdit={(k) => onEditTraining(m.agenda[k], () => zetKlaar(i, "agenda", k))} />}
+            {(m.schemas || []).map((x, k) => (
+              <SchemaVoorstel key={k} schema={x} typeLabel={schemaTypes[x.type] || x.type} aantal={resolveTeams(x.teams).playerIds.length} onEdit={() => onEditSchema(x, () => zetKlaar(i, "schemas", k))} />
+            ))}
             {m.schema && <SchemaKaart schema={m.schema} flash={flash} />}
           </div>
         ))}

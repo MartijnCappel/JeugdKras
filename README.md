@@ -101,4 +101,8 @@ Zet nooit de `service_role` key of het database-wachtwoord in de code.
 3. Maak een API-sleutel in de Claude Console (met een maandlimiet) en zet die in Supabase onder Edge Functions > Secrets als `ANTHROPIC_API_KEY`.
 4. Voeg in de app onder Assistent > Beleidsstukken de teksten van de club toe.
 
+Wijzigt `supabase/functions/assistent/index.ts`, plak de nieuwe inhoud dan opnieuw in de functie in Supabase en klik op Deploy. Pushen naar GitHub werkt alleen de app bij.
+
+De assistent kan trainingen, wedstrijden en schema's klaarzetten. Opslaan gebeurt pas als de gebruiker op de knop tikt.
+
 Een ander model kiezen kan met de secret `ASSISTENT_MODEL` (standaard `claude-haiku-5-5`). De daglimiet per persoon (50 vragen) staat in de SQL.

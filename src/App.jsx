@@ -512,7 +512,8 @@ export default function KrasApp() {
   }
   const [teams, setTeams] = useState(BACKEND ? [] : initialTeams);
   const [assistChat, setAssistChat] = useState(nieuwGesprek);
-  const [trainingDraft, setTrainingDraft] = useState(null); // voorstel van de assistent, opent het planscherm
+  const [trainingDraft, setTrainingDraft] = useState(null); // { form, done }: voorstel van de assistent, opent het planscherm
+  const [schemaDraft, setSchemaDraft] = useState(null); // idem voor een schema
   const [trainings, setTrainingsState] = useState(BACKEND ? [] : initialTrainings);
   const trainingsRef = useRef(trainings);
   const queueRef = useRef(Promise.resolve());
@@ -1604,12 +1605,40 @@ export default function KrasApp() {
     sessionUserRef.current = null;
     setAssistChat(nieuwGesprek());
     setTrainingDraft(null);
+    setSchemaDraft(null);
     setCurrentUserId(null);
     setActiveRole(null);
     setDetailPlayerId(null);
     setDetailSchemaId(null); setFillSchemaId(null);
     setDetailTrainingId(null);
     setActiveConvoId(null);
+  }
+
+  // Nieuwe momenten in de agenda, vanuit het planscherm of de assistent. Wekelijks wordt een serie.
+  function addTrainings(list) {
+    const newOnes = list.flatMap((t, n) => {
+      const { recurrence, weeks, ...base } = t;
+      const count = recurrence === "wekelijks" ? Math.max(2, weeks || 2) : 1;
+      const seriesId = recurrence === "wekelijks" ? newId("series") : null;
+      return [...Array(count)].map((_, i) => {
+        const d = new Date(base.date + "T00:00:00");
+        d.setDate(d.getDate() + i * 7);
+        return { ...base, id: newId("t") + (BACKEND ? "" : `_${n}_${i}`), date: toISODateLocal(d), attendance: {}, chat: [], seriesId, createdBy: currentUser.id };
+      });
+    });
+    setTrainings((ts) => [...ts, ...newOnes]);
+    flash(list.length > 1 ? `${newOnes.length} momenten toegevoegd` : newOnes.length > 1 ? `${newOnes.length} wekelijkse trainingen aangemaakt` : list[0].type === "Wedstrijd" ? "Wedstrijd toegevoegd" : "Training aangemaakt");
+  }
+  // De assistent kent alleen teamnamen; de app zoekt er zelf de spelers en staf bij.
+  function resolveTeams(names = []) {
+    const hit = (list) => (list || []).some((t) => names.includes(t));
+    return {
+      playerIds: players.filter((p) => hit(p.teams)).map((p) => p.id),
+      trainerIds: usersT.filter((u) => isStaff(u) && u.status === "actief" && hit(u.teamNames)).map((u) => u.id),
+    };
+  }
+  function trainingFromDraft({ teams: names, klaar, ...form }) {
+    return { ...form, ...resolveTeams(names) };
   }
 
   function flash(msg) {
@@ -1962,21 +1991,10 @@ export default function KrasApp() {
               changedTrainingIds={changedTrainingIds}
               weekAnchor={weekAnchor}
               setWeekAnchor={setWeekAnchor}
-              draft={trainingDraft}
-              onDraftDone={() => setTrainingDraft(null)}
+              draft={trainingDraft?.form}
+              onDraftDone={(saved) => { if (saved) trainingDraft.done(); setTrainingDraft(null); }}
               onOpen={(id) => { rememberScroll(); setDetailTrainingId(id); markTrainingRead(id); markTrainingSeen(id); }}
-              onCreate={(t) => {
-                const { recurrence, weeks, ...base } = t;
-                const count = recurrence === "wekelijks" ? Math.max(2, weeks || 2) : 1;
-                const seriesId = recurrence === "wekelijks" ? newId("series") : null;
-                const newOnes = [...Array(count)].map((_, i) => {
-                  const d = new Date(base.date + "T00:00:00");
-                  d.setDate(d.getDate() + i * 7);
-                  return { ...base, id: newId("t") + (BACKEND ? "" : "_" + i), date: toISODateLocal(d), attendance: {}, chat: [], seriesId, createdBy: currentUser.id };
-                });
-                setTrainings((ts) => [...ts, ...newOnes]);
-                flash(count > 1 ? `${count} wekelijkse trainingen aangemaakt` : "Training aangemaakt");
-              }}
+              onCreate={(t) => addTrainings([t])}
             />
             </div>
           )}
@@ -2065,6 +2083,8 @@ export default function KrasApp() {
               seenSchemaIds={seenSchemaIds}
               changedSchemaIds={changedSchemaIds}
               logbook={logbook}
+              draft={schemaDraft?.form}
+              onDraftDone={(saved) => { if (saved) schemaDraft.done(); setSchemaDraft(null); }}
               onFill={(id) => { rememberScroll(); setFillSchemaId(id); }}
               onOpen={(id) => { rememberScroll(); setDetailSchemaId(id); }}
               onCreate={(s) => {
@@ -2265,7 +2285,14 @@ export default function KrasApp() {
               chat={assistChat}
               setChat={setAssistChat}
               flash={flash}
-              onPlanTraining={(t) => { setTrainingDraft(t); setTab("trainingen"); }}
+              teams={teams}
+              locations={TRAINING_LOCATION_OPTIONS}
+              schemaTypes={SCHEMA_TYPE_LABEL}
+              resolveTeams={resolveTeams}
+              inAgenda={(t) => trainings.some((x) => x.date === t.date && x.time === t.time && x.name === t.name)}
+              onAddTrainings={(list) => addTrainings(list.map((t) => ({ maxParticipants: null, ...trainingFromDraft(t) })))}
+              onEditTraining={(t, done) => { setTrainingDraft({ form: trainingFromDraft(t), done }); setTab("trainingen"); }}
+              onEditSchema={({ teams: names, klaar, ...form }, done) => { setSchemaDraft({ form: { ...form, playerIds: resolveTeams(names).playerIds }, done }); setTab("schemas"); }}
             />
           )}
           {tab === "assistent" && (role === "trainer" || role === "begeleider") && <AssistentScreen />}
@@ -4738,7 +4765,7 @@ const PROGRESS_FIELD_LABEL = { mood: "Mood", fatigue: "Vermoeidheid", physicalCo
 
 function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate, draft, onDraftDone }) {
   const [showCreate, setShowCreate] = useState(!!draft);
-  const closeCreate = () => { setShowCreate(false); if (draft) onDraftDone(); };
+  const closeCreate = (saved) => { setShowCreate(false); if (draft) onDraftDone(saved); };
   const [filterMode, setFilterMode] = useState("mijn");
   const staffUsers = users.filter((u) => isStaff(u));
   const visibleTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
@@ -4860,8 +4887,8 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
           defaultDate={selDay || todayLocalISO()}
           staffUsers={staffUsers}
           initial={draft}
-          onClose={closeCreate}
-          onCreate={(t) => { onCreate(t); closeCreate(); }}
+          onClose={() => closeCreate(false)}
+          onCreate={(t) => { onCreate(t); closeCreate(true); }}
         />
       )}
     </div>
@@ -4871,8 +4898,8 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
 function CreateTrainingModal({ players, staffUsers, defaultDate, initial, onClose, onCreate }) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ name: "", type: TRAINING_TYPE_OPTIONS[0], location: TRAINING_LOCATION_OPTIONS[0], date: defaultDate || todayLocalISO(), time: "18:00", duration: 60, notes: "", maxParticipants: null, recurrence: "eenmalig", weeks: 8, ...(initial || {}) });
-  const [selected, setSelected] = useState([]);
-  const [selectedTrainers, setSelectedTrainers] = useState([]);
+  const [selected, setSelected] = useState(initial?.playerIds || []);
+  const [selectedTrainers, setSelectedTrainers] = useState(initial?.trainerIds || []);
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-end lg:items-center justify-center z-50" onClick={onClose}>
@@ -5799,8 +5826,9 @@ function TabBarScroller({ className = "", children }) {
   );
 }
 
-function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate, seenSchemaIds = [], changedSchemaIds = new Set(), logbook = [] }) {
-  const [showCreate, setShowCreate] = useState(false);
+function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, scope, onScope, isCoordinator, users, staff = [], currentUserId, players, teams = [], onOpen, onFill, onCreate, draft, onDraftDone, seenSchemaIds = [], changedSchemaIds = new Set(), logbook = [] }) {
+  const [showCreate, setShowCreate] = useState(!!draft);
+  const closeCreate = (saved) => { setShowCreate(false); if (draft) onDraftDone(saved); };
   // Meest recent = laatst aangemaakt of laatst gelogd door iemand
   const lastActivity = (sc) => [(sc.createdAt || "").slice(0, 10), ...logbook.filter((l) => l.schemaId === sc.id).map((l) => l.date || "")].reduce((m, d) => (d > m ? d : m), "");
   const recent = (list) => list.slice().sort((a, b) => (isSchemaExpired(a) ? 1 : 0) - (isSchemaExpired(b) ? 1 : 0) || lastActivity(b).localeCompare(lastActivity(a)) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
@@ -5891,8 +5919,9 @@ function SpecialistSchemasScreen({ schemas, assigned = [], allCount, ownCount, s
           players={players}
           staff={staff}
           teams={teams}
-          onClose={() => setShowCreate(false)}
-          onSubmit={(s) => { onCreate(s); setShowCreate(false); }}
+          initial={draft}
+          onClose={() => closeCreate(false)}
+          onSubmit={(s) => { onCreate(s); closeCreate(true); }}
         />
       )}
     </div>

@@ -5,6 +5,7 @@
 const MODEL = Deno.env.get("ASSISTENT_MODEL") || "claude-haiku-5-5";
 const MAX_DOCS = 300_000; // tekens beleid per vraag, samen
 const TYPES = ["Kracht", "Team", "Positie", "Loop", "Specialist", "Wedstrijd", "Anders"];
+const SCHEMA_TYPES = ["voeding", "kracht", "loop", "herstel", "mentaal", "vragenlijst", "anders"];
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -21,14 +22,24 @@ Beleid
 Trainingen
 - Houd rekening met leeftijd, niveau, aantal spelers, duur, ruimte en leerdoel. Ontbreekt iets belangrijks, stel dan één korte vraag; anders kies je iets redelijks en zeg je wat je aannam.
 - Bouw op met warming-up, kern en afsluiting, met minuten per onderdeel die samen precies de duur zijn. Zorg voor veel balcontacten en weinig wachttijd, passend bij de leeftijd.
-- Is de training klaar, gebruik dan training_voorstel. De gebruiker ziet de volledige training in een kaart; herhaal die niet in je antwoord. De gebruiker plant hem zelf in, jij kunt niets opslaan.
+- Is de training klaar, zet hem dan klaar met agenda_voorstel, met de volledige training als uitwerking.
+
+Dingen klaarzetten in de app
+- Je kunt trainingen, wedstrijden en andere momenten klaarzetten met agenda_voorstel, en schema's met schema_voorstel. De gebruiker ziet een kaart en voegt het zelf met een knop toe. Jij slaat niets op: zeg dus nooit dat iets is toegevoegd, maar dat het klaarstaat.
+- Herhaal de inhoud van de kaart niet in je antwoord. Vat het in één of twee zinnen samen en noem wat je aannam of wat nog ontbreekt.
+- Zet meerdere momenten in één aanroep van agenda_voorstel. Een wekelijkse training is één moment met weken.
+- Gebruik voor een wedstrijd type Wedstrijd en een naam als "KRAS/Volendam A1 - Tegenstander". Verzin geen tegenstanders, datums, tijden of locaties. Ontbreekt bij een wedstrijd de datum of tijd, vraag ernaar. Een training zonder datum mag je wel klaarzetten.
+- Zoek datums op in de kalender hieronder. Gebruik alleen teams en locaties uit de lijsten hieronder. Staat een locatie er niet bij, zoals bij een uitwedstrijd, kies dan Anders en zet de plaats in de uitwerking.
+- Losse spelers kun je niet kiezen, alleen hele teams. De gebruiker kan spelers kiezen via Aanpassen.
+- Een schema is een lijst onderdelen die spelers zelf invullen met een score van 1 tot 5. Maak 3 tot 8 duidelijke onderdelen met korte uitleg, passend bij de leeftijd. Geen schema's om af te vallen of calorieën te tellen voor jeugd, en geen herstelschema voor een blessure zonder een arts of fysiotherapeut.
+- Wijzigen of verwijderen van wat al in de app staat kun je niet. Leg dan kort uit dat dit kan bij Trainingen of Schema's.
 
 Toernooien
 - Gebruik voor een speelschema altijd maak_speelschema en reken tijden of indelingen nooit zelf uit. De gebruiker ziet het volledige schema in een kaart; herhaal het niet.
 - Help verder met draaiboek, taken en vrijwilligers.
 
 Veiligheid en privacy
-- Vraag niet naar namen, medische gegevens of andere persoonsgegevens van spelers. Je kunt niet bij de gegevens in de app.
+- Vraag niet naar namen, medische gegevens of andere persoonsgegevens van spelers. Je ziet niet wat er al in de agenda staat en hebt geen spelersgegevens.
 - Stel geen diagnose en geef geen behandeladvies bij blessures; verwijs naar een arts of fysiotherapeut. Bij acuut gevaar: bel 112.
 - Bij signalen van grensoverschrijdend gedrag of onveiligheid: verwijs naar de vertrouwenscontactpersoon van de club of het Centrum Veilige Sport Nederland.
 
@@ -36,17 +47,52 @@ Opmaak: korte alinea's, opsommingen met "- " en **vet**. Geen tabellen.`;
 
 const TOOLS = [
   {
-    name: "training_voorstel",
-    description: "Toon een complete handbaltraining in een kaart, die de gebruiker kan overnemen in de agenda.",
+    name: "agenda_voorstel",
+    description: "Zet één of meer trainingen, wedstrijden of andere momenten klaar in een kaart, die de gebruiker zelf aan de agenda toevoegt.",
     input_schema: {
       type: "object",
       properties: {
-        naam: { type: "string", description: "Korte naam van de training" },
-        type: { type: "string", enum: TYPES },
-        duur: { type: "integer", description: "Totale duur in minuten" },
-        uitwerking: { type: "string", description: "Volledige training als platte tekst met regeleinden: doel, materiaal en per onderdeel minuten, organisatie, uitleg en coachpunten. Geen markdown. Spelers kunnen deze tekst zien." },
+        momenten: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              naam: { type: "string", description: "Korte naam" },
+              type: { type: "string", enum: TYPES },
+              duur: { type: "integer", description: "Totale duur in minuten" },
+              datum: { type: "string", description: "JJJJ-MM-DD, alleen als die bekend is" },
+              tijd: { type: "string", description: "Starttijd HH:MM, alleen als die bekend is" },
+              locatie: { type: "string", description: "Een locatie uit de lijst" },
+              teams: { type: "array", items: { type: "string" }, description: "Teams uit de lijst die meedoen" },
+              weken: { type: "integer", description: "Aantal weken bij een wekelijkse herhaling, 2 tot 26. Weglaten als het eenmalig is." },
+              max_aanmeldingen: { type: "integer" },
+              uitwerking: { type: "string", description: "Platte tekst met regeleinden, geen markdown. Bij een training: doel, materiaal en per onderdeel minuten, organisatie, uitleg en coachpunten. Bij een wedstrijd: praktische informatie. Spelers kunnen dit lezen." },
+            },
+            required: ["naam", "type", "duur"],
+          },
+        },
       },
-      required: ["naam", "type", "duur", "uitwerking"],
+      required: ["momenten"],
+    },
+  },
+  {
+    name: "schema_voorstel",
+    description: "Zet een schema klaar dat spelers zelf invullen, zoals kracht, loop, voeding of een vragenlijst. De gebruiker controleert het en slaat het op.",
+    input_schema: {
+      type: "object",
+      properties: {
+        naam: { type: "string" },
+        type: { type: "string", enum: SCHEMA_TYPES, description: "mentaal = sportpsychologie" },
+        beschrijving: { type: "string" },
+        einddatum: { type: "string", description: "JJJJ-MM-DD, alleen als die bekend is" },
+        onderdelen: {
+          type: "array",
+          items: { type: "object", properties: { naam: { type: "string" }, uitleg: { type: "string" } }, required: ["naam", "uitleg"] },
+        },
+        notitie_uitleg: { type: "string", description: "Voorbeeldtekst bij het notitieveld" },
+        teams: { type: "array", items: { type: "string" } },
+      },
+      required: ["naam", "type", "beschrijving", "onderdelen"],
     },
   },
   {
@@ -128,6 +174,75 @@ export function maakSpeelschema(inp: Json) {
   return { wedstrijden, eindtijd: klok(eind) };
 }
 
+// --- Voorstellen voor de app: alles controleren voordat het in een kaart komt ---
+const tekst = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const vandaagISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" });
+
+function leesDatum(v: unknown, veld: string) {
+  if (v === undefined || v === null || v === "") return undefined;
+  const iso = String(v), d = new Date(iso + "T12:00:00Z");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso) throw new Error(`${veld} "${iso}" is geen geldige datum (JJJJ-MM-DD)`);
+  if (iso < vandaagISO()) throw new Error(`${veld} ${iso} ligt in het verleden`);
+  return iso;
+}
+
+function leesTeams(v: unknown, ctx: Json) {
+  return (Array.isArray(v) ? v : []).map((t) => {
+    const team = ctx.teams.find((x: string) => x.toLowerCase() === String(t).trim().toLowerCase());
+    if (!team) throw new Error(`team "${t}" bestaat niet; kies uit: ${ctx.teams.join(", ") || "geen teams"}`);
+    return team;
+  });
+}
+
+export function leesMoment(m: Json, ctx: Json) {
+  const name = tekst(m?.naam, 120), duration = Math.round(Number(m?.duur));
+  if (!name) throw new Error("naam ontbreekt");
+  if (!(duration >= 5 && duration <= 600)) throw new Error(`${name}: duur moet 5 tot 600 minuten zijn`);
+  if (!TYPES.includes(m.type)) throw new Error(`${name}: type moet een van ${TYPES.join(", ")} zijn`);
+  const uit: Json = { name, type: m.type, duration, notes: tekst(m.uitwerking, 15_000), teams: leesTeams(m.teams, ctx) };
+  const date = leesDatum(m.datum, `${name}: datum`);
+  if (date) uit.date = date;
+  if (m.tijd) {
+    const t = /^(\d{1,2}):(\d{2})$/.exec(String(m.tijd));
+    if (!t || Number(t[1]) > 23 || Number(t[2]) > 59) throw new Error(`${name}: tijd moet HH:MM zijn`);
+    uit.time = t[1].padStart(2, "0") + ":" + t[2];
+  }
+  if (m.locatie) {
+    if (!ctx.locaties.includes(m.locatie)) throw new Error(`${name}: locatie "${m.locatie}" staat niet in de lijst; kies uit: ${ctx.locaties.join(", ")}`);
+    uit.location = m.locatie;
+  }
+  const weken = Number(m.weken || 1);
+  if (!Number.isInteger(weken) || weken < 1 || weken > 26) throw new Error(`${name}: weken moet 2 tot 26 zijn`);
+  if (weken > 1) { uit.recurrence = "wekelijks"; uit.weeks = weken; }
+  const max = Number(m.max_aanmeldingen);
+  if (Number.isInteger(max) && max > 0) uit.maxParticipants = max;
+  return uit;
+}
+
+export function leesSchema(s: Json, ctx: Json) {
+  const name = tekst(s?.naam, 120);
+  const items = (Array.isArray(s?.onderdelen) ? s.onderdelen : []).slice(0, 20)
+    .map((o: Json, i: number) => ({ id: "n" + (i + 1), label: tekst(o?.naam, 120), hint: tekst(o?.uitleg, 1000) })).filter((o: Json) => o.label);
+  if (!name || !items.length) throw new Error("naam en minstens één onderdeel zijn verplicht");
+  if (!SCHEMA_TYPES.includes(s.type)) throw new Error(`type moet een van ${SCHEMA_TYPES.join(", ")} zijn`);
+  return { name, type: s.type, description: tekst(s.beschrijving, 3000), endDate: leesDatum(s.einddatum, "einddatum") || "", noteHint: tekst(s.notitie_uitleg, 500), items, teams: leesTeams(s.teams, ctx) };
+}
+
+// De app stuurt de namen van teams en locaties mee. Nooit namen van personen.
+function leesContext(raw: any) {
+  const lijst = (v: unknown) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x.trim()).slice(0, 100).map((x) => x.trim().slice(0, 80));
+  return { teams: lijst(raw?.teams), locaties: lijst(raw?.locaties) };
+}
+
+// Een kalender in de instructie voorkomt rekenfouten bij "volgende week dinsdag".
+function kalender(dagen: number) {
+  const start = new Date(vandaagISO() + "T12:00:00Z").getTime();
+  return [...Array(dagen)].map((_, i) => {
+    const d = new Date(start + i * 86_400_000);
+    return `${d.toLocaleDateString("nl-NL", { timeZone: "UTC", weekday: "short" })} ${d.toISOString().slice(0, 10)}`;
+  }).join(", ");
+}
+
 function antwoord(status: number, body: Json) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
@@ -150,7 +265,9 @@ export async function handler(req: Request): Promise<Response> {
     if (!auth) return antwoord(401, { error: "Log opnieuw in." });
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!apiKey) return antwoord(503, { error: "De assistent is nog niet ingesteld: de API-sleutel ontbreekt in Supabase." });
-    const messages: Json[] | null = leesGesprek((await req.json().catch(() => null))?.messages);
+    const body = await req.json().catch(() => null);
+    const messages: Json[] | null = leesGesprek(body?.messages);
+    const ctx = leesContext(body?.context);
     if (!messages) return antwoord(400, { error: "Je vraag is leeg of te lang. Begin eventueel een nieuw gesprek." });
 
     // Alle databasevragen lopen met het account van de gebruiker zelf, dus de toegangsregels gelden ook hier.
@@ -175,12 +292,15 @@ export async function handler(req: Request): Promise<Response> {
     const vandaag = new Date().toLocaleDateString("nl-NL", { timeZone: "Europe/Amsterdam", weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const system = [
       { type: "text", text: `${INSTRUCTIES}\n\n# Beleidsstukken\n${beleid}`, cache_control: { type: "ephemeral" } },
-      { type: "text", text: `Vandaag is het ${vandaag}.` },
+      { type: "text", text: `Vandaag is het ${vandaag}.\nKalender: ${kalender(70)}\nTeams: ${ctx.teams.join(", ") || "onbekend"}\nLocaties: ${ctx.locaties.join(", ") || "onbekend"}` },
     ];
 
     const signal = AbortSignal.timeout(120_000);
     const teksten: string[] = [];
-    let training: Json | null = null, schema: Json | null = null;
+    let schema: Json | null = null;
+    const agenda: Json[] = [], schemas: Json[] = [];
+    // "training" en "schema" (het speelschema) blijven bestaan voor wie de app nog niet ververst heeft.
+    const klaar = (text: string) => antwoord(200, { text, agenda, schemas, schema, training: agenda[agenda.length - 1] || null });
     for (let stap = 0; stap < 5; stap++) {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST", signal,
@@ -194,7 +314,7 @@ export async function handler(req: Request): Promise<Response> {
       }
       const data: Json = await res.json();
       for (const b of data.content) if (b.type === "text" && b.text.trim()) teksten.push(b.text.trim());
-      if (data.stop_reason === "refusal") return antwoord(200, { text: "Daar kan ik je niet mee helpen.", training: null, schema: null });
+      if (data.stop_reason === "refusal") return klaar("Daar kan ik je niet mee helpen.");
       if (data.stop_reason === "max_tokens") { teksten.push("_Dit antwoord is afgekapt omdat het te lang werd. Vraag het in kleinere delen._"); break; }
       if (data.stop_reason !== "tool_use") break;
 
@@ -204,12 +324,15 @@ export async function handler(req: Request): Promise<Response> {
         if (b.type !== "tool_use") continue;
         let content = "", is_error = false;
         try {
-          if (b.name === "training_voorstel") {
-            const t = b.input;
-            const duur = Math.round(Number(t.duur));
-            if (!t.naam || !t.uitwerking || !(duur >= 5 && duur <= 300)) throw new Error("naam, uitwerking en duur (5-300) zijn verplicht");
-            training = { name: String(t.naam).slice(0, 120), type: TYPES.includes(t.type) ? t.type : "Team", duration: duur, notes: String(t.uitwerking) };
-            content = "De training staat in een kaart bij de gebruiker.";
+          if (b.name === "agenda_voorstel") {
+            const lijst = Array.isArray(b.input?.momenten) ? b.input.momenten : [];
+            if (!lijst.length || agenda.length + lijst.length > 40) throw new Error("geef 1 tot 40 momenten");
+            const gelezen = lijst.map((m: Json) => leesMoment(m, ctx)); // één fout: niets klaarzetten, zodat een tweede poging niet dubbel komt
+            agenda.push(...gelezen);
+            content = "Klaargezet, nog niet toegevoegd: " + gelezen.map((m: Json) => `${m.name} (${m.date ? new Date(m.date + "T12:00:00Z").toLocaleDateString("nl-NL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }) : "zonder datum"})`).join("; ");
+          } else if (b.name === "schema_voorstel") {
+            schemas.push(leesSchema(b.input, ctx));
+            content = "Het schema staat klaar in een kaart, nog niet opgeslagen.";
           } else if (b.name === "maak_speelschema") {
             schema = maakSpeelschema(b.input);
             content = JSON.stringify(schema);
@@ -219,7 +342,7 @@ export async function handler(req: Request): Promise<Response> {
       }
       messages.push({ role: "user", content: results });
     }
-    return antwoord(200, { text: teksten.join("\n\n") || (training || schema ? "Hier is mijn voorstel." : "Ik heb geen antwoord kunnen maken. Stel je vraag anders."), training, schema });
+    return klaar(teksten.join("\n\n") || (agenda.length || schemas.length || schema ? "Hier is mijn voorstel." : "Ik heb geen antwoord kunnen maken. Stel je vraag anders."));
   } catch (e) {
     console.error(e);
     const traag = (e as Error).name === "TimeoutError";
