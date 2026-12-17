@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { Sparkles, Send, FileText, Trash2, Calendar, Plus, ArrowLeft, Copy } from "lucide-react";
+import { Sparkles, Send, FileText, Trash2, Calendar, Plus, ArrowLeft, Copy, Upload } from "lucide-react";
+import { leesPdf, pdfFout } from "./pdfTekst";
 
 const VOORBEELDEN = [
   "Wat zegt ons beleid over speeltijd?",
@@ -98,6 +99,8 @@ function Beleidsstukken({ onBack, flash }) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
+  const [leest, setLeest] = useState(false);
+  const [melding, setMelding] = useState(null); // { fout, tekst } over het gekozen bestand
 
   async function laad() {
     const { data, error } = await supabase.from("club_documents").select("id,title,created_at").order("title");
@@ -110,15 +113,36 @@ function Beleidsstukken({ onBack, flash }) {
     const f = e.target.files[0];
     e.target.value = "";
     if (!f) return;
-    setContent(await f.text());
-    if (!title) setTitle(f.name.replace(/\.[^.]+$/, ""));
+    setMelding(null);
+    setLeest(true);
+    try {
+      let tekst;
+      if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+        const pdf = await leesPdf(f);
+        if (!pdf.tekst) {
+          setMelding({ fout: true, tekst: "In deze PDF staat geen leesbare tekst. Waarschijnlijk is het een scan. Gebruik het originele document of plak de tekst zelf." });
+          return;
+        }
+        tekst = pdf.tekst;
+        const overgeslagen = pdf.leeg ? ` Let op: op ${pdf.leeg} van de ${pdf.aantal} pagina's is geen tekst gevonden, bijvoorbeeld omdat het een afbeelding is.` : "";
+        setMelding({ fout: false, tekst: `${f.name} is ingelezen. Controleer de tekst, vooral tabellen, en klik op Toevoegen.${overgeslagen}` });
+      } else {
+        tekst = (await f.text()).replace(/\u0000/g, "");
+      }
+      setContent(tekst);
+      setTitle(f.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").slice(0, 200));
+    } catch (err) {
+      setMelding({ fout: true, tekst: pdfFout(err) });
+    } finally {
+      setLeest(false);
+    }
   }
   async function bewaar() {
     setBusy(true);
     const { error } = await supabase.from("club_documents").insert({ title: title.trim(), content: content.trim() });
     setBusy(false);
     if (error) { setFout("Opslaan mislukt: " + error.message); return; }
-    setTitle(""); setContent(""); flash("Beleidsstuk toegevoegd"); laad();
+    setTitle(""); setContent(""); setMelding(null); flash("Beleidsstuk toegevoegd"); laad();
   }
   async function verwijder(d) {
     if (!window.confirm(`"${d.title}" verwijderen?`)) return;
@@ -147,11 +171,16 @@ function Beleidsstukken({ onBack, flash }) {
       </div>
       <div className="bg-white border border-stone-200 rounded-xl p-3">
         <div className="font-semibold text-sm text-slate-900 mb-2">Toevoegen</div>
+        <label className={`flex items-center justify-center gap-2 border border-dashed border-orange-300 rounded-lg py-3 text-sm font-semibold text-orange-600 focus-within:ring-2 focus-within:ring-orange-500 ${leest || busy ? "opacity-50" : "cursor-pointer"}`}>
+          <Upload size={16} /> {leest ? "Bestand lezen…" : "Kies een PDF of tekstbestand"}
+          <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" disabled={leest || busy} onChange={kiesBestand} className="sr-only" />
+        </label>
+        {melding && <div role={melding.fout ? "alert" : "status"} className={`text-sm rounded-lg p-3 mt-2 ${melding.fout ? "text-rose-700 bg-rose-50" : "text-slate-700 bg-orange-50"}`}>{melding.tekst}</div>}
+        <div className="text-xs text-stone-500 my-2">Of vul het zelf in:</div>
         <input aria-label="Titel" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Titel, bijvoorbeeld Jeugdbeleid" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <textarea aria-label="Tekst" rows={8} className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm" placeholder="Plak hier de tekst uit je Word- of PDF-bestand" value={content} onChange={(e) => setContent(e.target.value)} />
+        <textarea aria-label="Tekst" rows={8} className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Plak hier de tekst, bijvoorbeeld uit Word" value={content} onChange={(e) => setContent(e.target.value)} />
         {teLang && <div className="text-xs text-rose-700 mb-1">Deze tekst is te lang. Splits hem op in stukken van maximaal 150.000 tekens.</div>}
-        <label className="block text-xs text-stone-600 my-2">Of kies een tekstbestand (.txt of .md): <input type="file" accept=".txt,.md,text/plain" onChange={kiesBestand} className="block mt-1" /></label>
-        <button disabled={busy || teLang || !title.trim() || !content.trim()} onClick={bewaar} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : "Toevoegen"}</button>
+        <button disabled={busy || leest || teLang || !title.trim() || !content.trim()} onClick={bewaar} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : "Toevoegen"}</button>
       </div>
     </div>
   );
