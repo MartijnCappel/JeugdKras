@@ -93,3 +93,12 @@ Instellen:
 4. Zet in Supabase onder Authentication > URL Configuration de Site URL op de link van de app.
 
 Zet nooit de `service_role` key of het database-wachtwoord in de code.
+
+### AI-assistent (alleen coördinator)
+
+1. Draai `supabase/027_assistent.sql` in de SQL Editor.
+2. Maak in Supabase onder Edge Functions een functie met de naam `assistent` en plak de inhoud van `supabase/functions/assistent/index.ts`.
+3. Maak een API-sleutel in de Claude Console (met een maandlimiet) en zet die in Supabase onder Edge Functions > Secrets als `ANTHROPIC_API_KEY`.
+4. Voeg in de app onder Assistent > Beleidsstukken de teksten van de club toe.
+
+Een ander model kiezen kan met de secret `ASSISTENT_MODEL` (standaard `claude-haiku-5-5`). De daglimiet per persoon (50 vragen) staat in de SQL.

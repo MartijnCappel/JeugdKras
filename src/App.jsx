@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
+import CoordinatorAssistent, { nieuwGesprek } from "./CoordinatorAssistent";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
@@ -385,6 +386,7 @@ const TABS = {
     { key: "beheer", label: "Beheer", icon: Shield },
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "trainingen", label: "Trainingen", icon: Calendar },
+    { key: "assistent", label: "Assistent", icon: Sparkles },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
   ],
@@ -509,6 +511,8 @@ export default function KrasApp() {
     if (BACKEND) enqueue(() => persistPlayerDiff(old, next));
   }
   const [teams, setTeams] = useState(BACKEND ? [] : initialTeams);
+  const [assistChat, setAssistChat] = useState(nieuwGesprek);
+  const [trainingDraft, setTrainingDraft] = useState(null); // voorstel van de assistent, opent het planscherm
   const [trainings, setTrainingsState] = useState(BACKEND ? [] : initialTrainings);
   const trainingsRef = useRef(trainings);
   const queueRef = useRef(Promise.resolve());
@@ -1598,6 +1602,8 @@ export default function KrasApp() {
   function logout() {
     if (BACKEND) supabase.auth.signOut();
     sessionUserRef.current = null;
+    setAssistChat(nieuwGesprek());
+    setTrainingDraft(null);
     setCurrentUserId(null);
     setActiveRole(null);
     setDetailPlayerId(null);
@@ -1956,6 +1962,8 @@ export default function KrasApp() {
               changedTrainingIds={changedTrainingIds}
               weekAnchor={weekAnchor}
               setWeekAnchor={setWeekAnchor}
+              draft={trainingDraft}
+              onDraftDone={() => setTrainingDraft(null)}
               onOpen={(id) => { rememberScroll(); setDetailTrainingId(id); markTrainingRead(id); markTrainingSeen(id); }}
               onCreate={(t) => {
                 const { recurrence, weeks, ...base } = t;
@@ -2252,6 +2260,14 @@ export default function KrasApp() {
             />
           )}
 
+          {tab === "assistent" && role === "coordinator" && (
+            <CoordinatorAssistent
+              chat={assistChat}
+              setChat={setAssistChat}
+              flash={flash}
+              onPlanTraining={(t) => { setTrainingDraft(t); setTab("trainingen"); }}
+            />
+          )}
           {tab === "assistent" && (role === "trainer" || role === "begeleider") && <AssistentScreen />}
 
           {tab === "berichten" && (
@@ -4720,8 +4736,9 @@ const PROGRESS_FIELD_LABEL = { mood: "Mood", fatigue: "Vermoeidheid", physicalCo
 // Trainingen (staff)
 // ---------------------------------------------------------------------------
 
-function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate }) {
-  const [showCreate, setShowCreate] = useState(false);
+function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate, draft, onDraftDone }) {
+  const [showCreate, setShowCreate] = useState(!!draft);
+  const closeCreate = () => { setShowCreate(false); if (draft) onDraftDone(); };
   const [filterMode, setFilterMode] = useState("mijn");
   const staffUsers = users.filter((u) => isStaff(u));
   const visibleTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
@@ -4842,17 +4859,18 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
           players={players}
           defaultDate={selDay || todayLocalISO()}
           staffUsers={staffUsers}
-          onClose={() => setShowCreate(false)}
-          onCreate={(t) => { onCreate(t); setShowCreate(false); }}
+          initial={draft}
+          onClose={closeCreate}
+          onCreate={(t) => { onCreate(t); closeCreate(); }}
         />
       )}
     </div>
   );
 }
 
-function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCreate }) {
+function CreateTrainingModal({ players, staffUsers, defaultDate, initial, onClose, onCreate }) {
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState({ name: "", type: TRAINING_TYPE_OPTIONS[0], location: TRAINING_LOCATION_OPTIONS[0], date: defaultDate || todayLocalISO(), time: "18:00", duration: 60, notes: "", maxParticipants: null, recurrence: "eenmalig", weeks: 8 });
+  const [form, setForm] = useState({ name: "", type: TRAINING_TYPE_OPTIONS[0], location: TRAINING_LOCATION_OPTIONS[0], date: defaultDate || todayLocalISO(), time: "18:00", duration: 60, notes: "", maxParticipants: null, recurrence: "eenmalig", weeks: 8, ...(initial || {}) });
   const [selected, setSelected] = useState([]);
   const [selectedTrainers, setSelectedTrainers] = useState([]);
 
@@ -4882,7 +4900,7 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, onClose, onCrea
             </div>
             <input type="number" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Duur (min)" value={form.duration} onChange={(e) => setForm({ ...form, duration: Number(e.target.value) })} />
             <input type="number" min="1" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Max. aanmeldingen (leeg = onbeperkt)" value={form.maxParticipants ?? ""} onChange={(e) => setForm({ ...form, maxParticipants: e.target.value === "" ? null : Math.max(1, Number(e.target.value)) })} />
-            <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Notities" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            <textarea className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" rows={initial ? 8 : 2} placeholder="Notities" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
 
             <div className="text-xs font-semibold text-stone-500 mb-1">Herhaling</div>
             <div className="flex gap-2 mb-4">

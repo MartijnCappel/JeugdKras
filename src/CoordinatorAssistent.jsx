@@ -1,0 +1,258 @@
+import React, { useState, useEffect, useRef } from "react";
+import { supabase, BACKEND } from "./supabaseClient";
+import { Sparkles, Send, FileText, Trash2, Calendar, Plus, ArrowLeft, Copy } from "lucide-react";
+
+const VOORBEELDEN = [
+  "Wat zegt ons beleid over speeltijd?",
+  "Maak een training van 60 minuten voor 14 spelers onder 13, over schieten uit de opbouw",
+  "Maak een speelschema voor 8 teams op 2 velden, start 10:00",
+];
+const MAX_DOC = 150000;
+
+// Wat de assistent van eerdere beurten terugkrijgt, inclusief voorstellen, zodat "maak hem korter" werkt.
+function toApi(m) {
+  let content = m.text;
+  if (m.training) content += `\n\n[Voorgestelde training: ${m.training.name}, ${m.training.type}, ${m.training.duration} minuten]\n${m.training.notes}`;
+  if (m.schema) content += `\n\n[Getoond speelschema, einde ${m.schema.eindtijd}]\n` + schemaTekst(m.schema);
+  return { role: m.role, content: content.slice(0, 20000) };
+}
+
+function schemaTekst(s) {
+  return s.wedstrijden.map((w) => `${w.tijd} veld ${w.veld} (${w.poule}): ${w.thuis} - ${w.uit}`).join("\n");
+}
+
+async function foutTekst(error) {
+  try {
+    const body = await error.context.json();
+    if (body && body.error) return body.error;
+  } catch (e) { /* geen leesbaar antwoord */ }
+  if (error.context && error.context.status === 404) return "De assistent is nog niet aangezet in Supabase.";
+  return "De assistent is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.";
+}
+
+function inline(text) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((s, i) => (s.startsWith("**") && s.endsWith("**") && s.length > 4 ? <strong key={i}>{s.slice(2, -2)}</strong> : s));
+}
+
+function Tekst({ text }) {
+  return (
+    <div className="space-y-1.5">
+      {text.split("\n").filter((l) => l.trim()).map((l, i) => {
+        const kop = l.match(/^#{1,4}\s+(.*)/);
+        if (kop) return <div key={i} className="font-bold pt-1">{inline(kop[1])}</div>;
+        const punt = l.match(/^\s*(?:[-*•]|(\d+[.)]))\s+(.*)/);
+        if (punt) return <div key={i} className="flex gap-2"><span className="shrink-0">{punt[1] || "•"}</span><span className="min-w-0">{inline(punt[2])}</span></div>;
+        return <p key={i}>{inline(l.replace(/^_(.*)_$/, "$1"))}</p>;
+      })}
+    </div>
+  );
+}
+
+function TrainingKaart({ training, onPlan }) {
+  return (
+    <div className="bg-white rounded-xl border border-orange-300 p-3 mt-2">
+      <div className="font-bold text-sm text-slate-900">{training.name}</div>
+      <div className="text-xs text-stone-500 mb-2">{training.type} · {training.duration} min</div>
+      <div className="text-sm text-slate-700 whitespace-pre-wrap break-words mb-3">{training.notes}</div>
+      <button onClick={() => onPlan(training)} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg flex items-center justify-center gap-2">
+        <Calendar size={16} /> Inplannen
+      </button>
+      <div className="text-[11px] text-stone-500 mt-1.5">Je kunt alles nog aanpassen. Deelnemers kunnen de uitwerking lezen.</div>
+    </div>
+  );
+}
+
+function SchemaKaart({ schema, flash }) {
+  async function kopieer() {
+    try { await navigator.clipboard.writeText(schemaTekst(schema)); flash("Speelschema gekopieerd"); }
+    catch (e) { flash("Kopiëren lukt niet in deze browser"); }
+  }
+  return (
+    <div className="bg-white rounded-xl border border-orange-300 p-3 mt-2">
+      <div className="flex items-center justify-between mb-2">
+        <div>
+          <div className="font-bold text-sm text-slate-900">Speelschema</div>
+          <div className="text-xs text-stone-500">{schema.wedstrijden.length} wedstrijden · klaar om {schema.eindtijd}</div>
+        </div>
+        <button onClick={kopieer} className="text-orange-600 text-xs font-semibold flex items-center gap-1 py-2"><Copy size={14} /> Kopieer</button>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs text-slate-700">
+          <thead><tr className="text-left text-stone-500">{["Tijd", "Veld", "Poule", "Wedstrijd"].map((h) => <th key={h} className="font-semibold py-1 pr-3">{h}</th>)}</tr></thead>
+          <tbody>
+            {schema.wedstrijden.map((w, i) => (
+              <tr key={i} className="border-t border-stone-100">
+                <td className="py-1.5 pr-3 tabular-nums">{w.tijd}</td><td className="pr-3">{w.veld}</td><td className="pr-3">{w.poule}</td><td>{w.thuis} – {w.uit}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Beleidsstukken({ onBack, flash }) {
+  const [docs, setDocs] = useState(null);
+  const [fout, setFout] = useState("");
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function laad() {
+    const { data, error } = await supabase.from("club_documents").select("id,title,created_at").order("title");
+    if (error) { setFout("Beleidsstukken laden mislukt. Is SQL 027 al gedraaid in Supabase?"); setDocs([]); return; }
+    setFout(""); setDocs(data);
+  }
+  useEffect(() => { laad(); }, []);
+
+  async function kiesBestand(e) {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    setContent(await f.text());
+    if (!title) setTitle(f.name.replace(/\.[^.]+$/, ""));
+  }
+  async function bewaar() {
+    setBusy(true);
+    const { error } = await supabase.from("club_documents").insert({ title: title.trim(), content: content.trim() });
+    setBusy(false);
+    if (error) { setFout("Opslaan mislukt: " + error.message); return; }
+    setTitle(""); setContent(""); flash("Beleidsstuk toegevoegd"); laad();
+  }
+  async function verwijder(d) {
+    if (!window.confirm(`"${d.title}" verwijderen?`)) return;
+    const { error } = await supabase.from("club_documents").delete().eq("id", d.id);
+    if (error) { setFout("Verwijderen mislukt: " + error.message); return; }
+    flash("Beleidsstuk verwijderd"); laad();
+  }
+
+  const teLang = content.length > MAX_DOC;
+  return (
+    <div className="p-4 max-w-2xl mx-auto">
+      <button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-orange-600 mb-3 py-1"><ArrowLeft size={16} /> Terug naar gesprek</button>
+      <div className="font-bold text-slate-900">Beleidsstukken</div>
+      <p className="text-sm text-stone-600 mb-3">Hierop baseert de assistent zijn antwoorden over het clubbeleid. Zet er geen persoonsgegevens in.</p>
+      {fout && <div className="text-sm text-rose-700 bg-rose-50 rounded-lg p-3 mb-3">{fout}</div>}
+      <div className="space-y-2 mb-5">
+        {docs === null && <div className="text-sm text-stone-500">Laden…</div>}
+        {docs && docs.length === 0 && !fout && <div className="text-sm text-stone-500">Nog geen beleidsstukken.</div>}
+        {(docs || []).map((d) => (
+          <div key={d.id} className="bg-white border border-stone-200 rounded-xl pl-3 flex items-center gap-2">
+            <FileText size={16} className="text-orange-600 shrink-0" />
+            <span className="flex-1 min-w-0 break-words text-sm font-semibold text-slate-900 py-3">{d.title}</span>
+            <button onClick={() => verwijder(d)} aria-label={`${d.title} verwijderen`} className="text-stone-500 p-3"><Trash2 size={16} /></button>
+          </div>
+        ))}
+      </div>
+      <div className="bg-white border border-stone-200 rounded-xl p-3">
+        <div className="font-semibold text-sm text-slate-900 mb-2">Toevoegen</div>
+        <input aria-label="Titel" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Titel, bijvoorbeeld Jeugdbeleid" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <textarea aria-label="Tekst" rows={8} className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm" placeholder="Plak hier de tekst uit je Word- of PDF-bestand" value={content} onChange={(e) => setContent(e.target.value)} />
+        {teLang && <div className="text-xs text-rose-700 mb-1">Deze tekst is te lang. Splits hem op in stukken van maximaal 150.000 tekens.</div>}
+        <label className="block text-xs text-stone-600 my-2">Of kies een tekstbestand (.txt of .md): <input type="file" accept=".txt,.md,text/plain" onChange={kiesBestand} className="block mt-1" /></label>
+        <button disabled={busy || teLang || !title.trim() || !content.trim()} onClick={bewaar} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : "Toevoegen"}</button>
+      </div>
+    </div>
+  );
+}
+
+// Het gesprek staat in de app zelf (chat/setChat), zodat het blijft staan als je van tabblad wisselt. Het wordt niet opgeslagen.
+export default function CoordinatorAssistent({ chat, setChat, onPlanTraining, flash }) {
+  const [text, setText] = useState("");
+  const [beleid, setBeleid] = useState(false);
+  const end = useRef(null);
+  const laatsteVraag = useRef(null);
+  const laatsteIndex = chat.messages.map((m) => m.role).lastIndexOf("user");
+  const { messages, busy, error } = chat;
+
+  useEffect(() => {
+    if (!messages.length) return;
+    // Na een antwoord: begin bij de laatste vraag, zodat je van boven naar beneden leest.
+    if (!busy && !error) laatsteVraag.current?.scrollIntoView({ block: "start" });
+    else end.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, busy, error, beleid]);
+
+  async function vraag(list) {
+    const id = chat.id;
+    // Na uitloggen of "nieuw gesprek" hoort een laat antwoord niet meer in beeld te komen.
+    const update = (fn) => setChat((c) => (c.id === id ? fn(c) : c));
+    update((c) => ({ ...c, messages: list, busy: true, error: "" }));
+    const { data, error: err } = await supabase.functions.invoke("assistent", { body: { messages: list.slice(-20).map(toApi) } });
+    if (err) { const msg = await foutTekst(err); update((c) => ({ ...c, busy: false, error: msg })); return; }
+    update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, training: data.training, schema: data.schema }] }));
+  }
+  function stuur(t) {
+    const schoon = t.trim();
+    if (!schoon || busy) return;
+    // Een mislukte vraag zonder antwoord wordt vervangen door de nieuwe.
+    const basis = messages.length && messages[messages.length - 1].role === "user" ? messages.slice(0, -1) : messages;
+    setText("");
+    vraag([...basis, { role: "user", text: schoon }]);
+  }
+
+  if (!BACKEND) {
+    return (
+      <div className="p-4"><div className="bg-white rounded-xl border border-stone-200 p-4 text-sm text-slate-700">
+        <div className="font-bold text-slate-900 mb-1">Assistent</div>
+        De assistent helpt met clubbeleid, trainingen en toernooien. In de demo werkt hij niet; log in op de echte app om hem te gebruiken.
+      </div></div>
+    );
+  }
+  if (beleid) return <Beleidsstukken onBack={() => setBeleid(false)} flash={flash} />;
+
+  return (
+    <div className="min-h-full flex flex-col max-w-3xl mx-auto">
+      <div className="flex items-center justify-between gap-2 px-4 pt-3">
+        <button onClick={() => setBeleid(true)} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><FileText size={14} /> Beleidsstukken</button>
+        {messages.length > 0 && <button onClick={() => setChat(nieuwGesprek())} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><Plus size={14} /> Nieuw gesprek</button>}
+      </div>
+      <div className="flex-1 p-4 space-y-3">
+        {messages.length === 0 && (
+          <div className="bg-white rounded-xl border border-stone-200 p-4">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Sparkles size={20} /></div>
+              <div className="font-bold text-slate-900">Waar kan ik mee helpen?</div>
+            </div>
+            <p className="text-sm text-slate-700 mb-3">Ik ben een AI-assistent voor clubbeleid, trainingen en toernooien. Ik kan fouten maken, dus controleer wat ik voorstel.</p>
+            <div className="space-y-2">
+              {VOORBEELDEN.map((v) => <button key={v} onClick={() => stuur(v)} className="w-full text-left text-sm border border-stone-200 rounded-lg px-3 py-2.5 text-slate-700 hover:bg-stone-50">{v}</button>)}
+            </div>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div key={i} ref={i === laatsteIndex ? laatsteVraag : undefined} className={m.role === "user" ? "flex justify-end" : ""}>
+            <div className={`rounded-xl px-3 py-2 text-sm break-words ${m.role === "user" ? "bg-orange-100 text-slate-900 max-w-[85%] whitespace-pre-wrap" : "bg-white border border-stone-200 text-slate-800"}`}>
+              {m.role === "user" ? m.text : <Tekst text={m.text} />}
+            </div>
+            {m.training && <TrainingKaart training={m.training} onPlan={onPlanTraining} />}
+            {m.schema && <SchemaKaart schema={m.schema} flash={flash} />}
+          </div>
+        ))}
+        {busy && <div role="status" className="text-sm text-stone-500">De assistent denkt na…</div>}
+        {error && (
+          <div role="alert" className="text-sm text-rose-700 bg-rose-50 rounded-lg p-3">
+            {error} <button onClick={() => vraag(messages)} className="font-semibold underline">Opnieuw proberen</button>
+          </div>
+        )}
+        <div ref={end} />
+      </div>
+      <div className="sticky bottom-0 bg-stone-50 border-t border-stone-200 px-4 pt-3 pb-2">
+        <div className="flex gap-2 items-end">
+          <textarea
+            aria-label="Je vraag" rows={2} maxLength={8000}
+            className="flex-1 border border-stone-300 rounded-xl px-3 py-2 text-sm resize-none bg-white"
+            placeholder="Stel je vraag" value={text} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); stuur(text); } }}
+          />
+          <button aria-label="Verstuur" disabled={busy || !text.trim()} onClick={() => stuur(text)} className="bg-orange-600 text-white w-11 h-11 rounded-full flex items-center justify-center shrink-0 disabled:opacity-40"><Send size={18} /></button>
+        </div>
+        <div className="text-[11px] text-stone-500 mt-1.5">Noem geen namen of medische gegevens van spelers.</div>
+      </div>
+    </div>
+  );
+}
+
+export function nieuwGesprek() {
+  return { id: Math.random(), messages: [], busy: false, error: "" };
+}
