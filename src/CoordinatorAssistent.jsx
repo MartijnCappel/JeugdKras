@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { Sparkles, Send, FileText, Trash2, Calendar, Plus, ArrowLeft, Copy, Upload, Check, ClipboardList, Pencil } from "lucide-react";
-import { leesPdf, pdfFout } from "./pdfTekst";
+import { Sparkles, Send, FileText, Calendar, Plus, Copy, Check, ClipboardList, Pencil } from "lucide-react";
+import Bronnen from "./Bronnen";
 
 const VOORBEELDEN = [
   "Wat zegt ons beleid over speeltijd?",
@@ -10,7 +10,6 @@ const VOORBEELDEN = [
   "Maak een krachtschema voor de jeugd zonder materiaal",
   "Maak een speelschema voor 8 teams op 2 velden, start 10:00",
 ];
-const MAX_DOC = 150000;
 
 // Wat de assistent van eerdere beurten terugkrijgt, inclusief voorstellen, zodat "maak hem korter" werkt.
 function toApi(m) {
@@ -155,103 +154,10 @@ function SchemaKaart({ schema, flash }) {
   );
 }
 
-function Beleidsstukken({ onBack, flash }) {
-  const [docs, setDocs] = useState(null);
-  const [fout, setFout] = useState("");
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [leest, setLeest] = useState(false);
-  const [melding, setMelding] = useState(null); // { fout, tekst } over het gekozen bestand
-
-  async function laad() {
-    const { data, error } = await supabase.from("club_documents").select("id,title,created_at").order("title");
-    if (error) { setFout("Beleidsstukken laden mislukt. Is SQL 027 al gedraaid in Supabase?"); setDocs([]); return; }
-    setFout(""); setDocs(data);
-  }
-  useEffect(() => { laad(); }, []);
-
-  async function kiesBestand(e) {
-    const f = e.target.files[0];
-    e.target.value = "";
-    if (!f) return;
-    setMelding(null);
-    setLeest(true);
-    try {
-      let tekst;
-      if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
-        const pdf = await leesPdf(f);
-        if (!pdf.tekst) {
-          setMelding({ fout: true, tekst: "In deze PDF staat geen leesbare tekst. Waarschijnlijk is het een scan. Gebruik het originele document of plak de tekst zelf." });
-          return;
-        }
-        tekst = pdf.tekst;
-        const overgeslagen = pdf.leeg ? ` Let op: op ${pdf.leeg} van de ${pdf.aantal} pagina's is geen tekst gevonden, bijvoorbeeld omdat het een afbeelding is.` : "";
-        setMelding({ fout: false, tekst: `${f.name} is ingelezen. Controleer de tekst, vooral tabellen, en klik op Toevoegen.${overgeslagen}` });
-      } else {
-        tekst = (await f.text()).replace(/\u0000/g, "");
-      }
-      setContent(tekst);
-      setTitle(f.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").slice(0, 200));
-    } catch (err) {
-      setMelding({ fout: true, tekst: pdfFout(err) });
-    } finally {
-      setLeest(false);
-    }
-  }
-  async function bewaar() {
-    setBusy(true);
-    const { error } = await supabase.from("club_documents").insert({ title: title.trim(), content: content.trim() });
-    setBusy(false);
-    if (error) { setFout("Opslaan mislukt: " + error.message); return; }
-    setTitle(""); setContent(""); setMelding(null); flash("Beleidsstuk toegevoegd"); laad();
-  }
-  async function verwijder(d) {
-    if (!window.confirm(`"${d.title}" verwijderen?`)) return;
-    const { error } = await supabase.from("club_documents").delete().eq("id", d.id);
-    if (error) { setFout("Verwijderen mislukt: " + error.message); return; }
-    flash("Beleidsstuk verwijderd"); laad();
-  }
-
-  const teLang = content.length > MAX_DOC;
-  return (
-    <div className="p-4 max-w-2xl mx-auto">
-      <button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-orange-600 mb-3 py-1"><ArrowLeft size={16} /> Terug naar gesprek</button>
-      <div className="font-bold text-slate-900">Beleidsstukken</div>
-      <p className="text-sm text-stone-600 mb-3">Hierop baseert de assistent zijn antwoorden over het clubbeleid. Zet er geen persoonsgegevens in.</p>
-      {fout && <div className="text-sm text-rose-700 bg-rose-50 rounded-lg p-3 mb-3">{fout}</div>}
-      <div className="space-y-2 mb-5">
-        {docs === null && <div className="text-sm text-stone-500">Laden…</div>}
-        {docs && docs.length === 0 && !fout && <div className="text-sm text-stone-500">Nog geen beleidsstukken.</div>}
-        {(docs || []).map((d) => (
-          <div key={d.id} className="bg-white border border-stone-200 rounded-xl pl-3 flex items-center gap-2">
-            <FileText size={16} className="text-orange-600 shrink-0" />
-            <span className="flex-1 min-w-0 break-words text-sm font-semibold text-slate-900 py-3">{d.title}</span>
-            <button onClick={() => verwijder(d)} aria-label={`${d.title} verwijderen`} className="text-stone-500 p-3"><Trash2 size={16} /></button>
-          </div>
-        ))}
-      </div>
-      <div className="bg-white border border-stone-200 rounded-xl p-3">
-        <div className="font-semibold text-sm text-slate-900 mb-2">Toevoegen</div>
-        <label className={`flex items-center justify-center gap-2 border border-dashed border-orange-300 rounded-lg py-3 text-sm font-semibold text-orange-600 focus-within:ring-2 focus-within:ring-orange-500 ${leest || busy ? "opacity-50" : "cursor-pointer"}`}>
-          <Upload size={16} /> {leest ? "Bestand lezen…" : "Kies een PDF of tekstbestand"}
-          <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" disabled={leest || busy} onChange={kiesBestand} className="sr-only" />
-        </label>
-        {melding && <div role={melding.fout ? "alert" : "status"} className={`text-sm rounded-lg p-3 mt-2 ${melding.fout ? "text-rose-700 bg-rose-50" : "text-slate-700 bg-orange-50"}`}>{melding.tekst}</div>}
-        <div className="text-xs text-stone-500 my-2">Of vul het zelf in:</div>
-        <input aria-label="Titel" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Titel, bijvoorbeeld Jeugdbeleid" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <textarea aria-label="Tekst" rows={8} className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Plak hier de tekst, bijvoorbeeld uit Word" value={content} onChange={(e) => setContent(e.target.value)} />
-        {teLang && <div className="text-xs text-rose-700 mb-1">Deze tekst is te lang. Splits hem op in stukken van maximaal 150.000 tekens.</div>}
-        <button disabled={busy || leest || teLang || !title.trim() || !content.trim()} onClick={bewaar} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : "Toevoegen"}</button>
-      </div>
-    </div>
-  );
-}
-
 // Het gesprek staat in de app zelf (chat/setChat), zodat het blijft staan als je van tabblad wisselt. Het wordt niet opgeslagen.
-export default function CoordinatorAssistent({ chat, setChat, flash, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
+export default function CoordinatorAssistent({ chat, setChat, flash, currentUserId, userName, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
   const [text, setText] = useState("");
-  const [beleid, setBeleid] = useState(false);
+  const [bronnen, setBronnen] = useState(false);
   const end = useRef(null);
   const laatsteVraag = useRef(null);
   const laatsteIndex = chat.messages.map((m) => m.role).lastIndexOf("user");
@@ -262,7 +168,7 @@ export default function CoordinatorAssistent({ chat, setChat, flash, teams, loca
     // Na een antwoord: begin bij de laatste vraag, zodat je van boven naar beneden leest.
     if (!busy && !error) laatsteVraag.current?.scrollIntoView({ block: "start" });
     else end.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, busy, error, beleid]);
+  }, [messages.length, busy, error, bronnen]);
 
   async function vraag(list) {
     const id = chat.id;
@@ -295,12 +201,12 @@ export default function CoordinatorAssistent({ chat, setChat, flash, teams, loca
       </div></div>
     );
   }
-  if (beleid) return <Beleidsstukken onBack={() => setBeleid(false)} flash={flash} />;
+  if (bronnen) return <Bronnen role="coordinator" currentUserId={currentUserId} userName={userName} onBack={() => setBronnen(false)} flash={flash} />;
 
   return (
     <div className="min-h-full flex flex-col max-w-3xl mx-auto">
       <div className="flex items-center justify-between gap-2 px-4 pt-3">
-        <button onClick={() => setBeleid(true)} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><FileText size={14} /> Beleidsstukken</button>
+        <button onClick={() => setBronnen(true)} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><FileText size={14} /> Bronnen</button>
         {messages.length > 0 && <button onClick={() => setChat(nieuwGesprek())} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><Plus size={14} /> Nieuw gesprek</button>}
       </div>
       <div className="flex-1 p-4 space-y-3">

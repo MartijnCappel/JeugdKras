@@ -1,13 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
 import CoordinatorAssistent, { nieuwGesprek } from "./CoordinatorAssistent";
+import Bronnen from "./Bronnen";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
   Brain, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
-  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, ExternalLink
-} from "lucide-react";
+  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, ExternalLink, FileText } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Mock data
@@ -397,6 +397,7 @@ const TABS = {
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "trainingen", label: "Trainingen", icon: Calendar },
     { key: "assistent", label: "Assistent", icon: Sparkles },
+    { key: "bronnen", label: "Bronnen", icon: FileText },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
   ],
@@ -415,6 +416,7 @@ const TABS = {
     { key: "spelers", label: "Spelers", icon: Users },
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "trainingen", label: "Trainingen", icon: Calendar },
+    { key: "bronnen", label: "Bronnen", icon: FileText },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
   ],
@@ -1637,6 +1639,7 @@ export default function KrasApp() {
       trainerIds: usersT.filter((u) => isStaff(u) && u.status === "actief" && hit(u.teamNames)).map((u) => u.id),
     };
   }
+  const bronNaam = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : ""; };
   function trainingFromDraft({ teams: names, klaar, ...form }) {
     return { ...form, ...resolveTeams(names) };
   }
@@ -2282,6 +2285,8 @@ export default function KrasApp() {
 
           {tab === "assistent" && role === "coordinator" && (
             <CoordinatorAssistent
+              currentUserId={currentUser.id}
+              userName={bronNaam}
               chat={assistChat}
               setChat={setAssistChat}
               flash={flash}
@@ -2295,6 +2300,7 @@ export default function KrasApp() {
               onEditSchema={({ teams: names, klaar, ...form }, done) => { setSchemaDraft({ form: { ...form, playerIds: resolveTeams(names).playerIds }, done }); setTab("schemas"); }}
             />
           )}
+          {tab === "bronnen" && (role === "trainer" || role === "specialist") && <Bronnen role={role} currentUserId={currentUser.id} userName={bronNaam} flash={flash} />}
           {tab === "assistent" && (role === "trainer" || role === "begeleider") && <AssistentScreen />}
 
           {tab === "berichten" && (
