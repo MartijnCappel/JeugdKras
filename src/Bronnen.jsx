@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { FileText, Trash2, ArrowLeft, Upload } from "lucide-react";
-import { leesPdf, pdfFout } from "./pdfTekst";
+import { FileText, Trash2, ArrowLeft, Upload, Link } from "lucide-react";
+import { leesBestand, bestandFout, schoon } from "./bestandTekst";
 
 const MAX_DOC = 150000;
+const BESTANDEN = ".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 
 // Wie wat mag, wordt afgedwongen in de database (supabase/028_bronnen.sql). Houd deze lijst daaraan gelijk.
 const GROEPEN = [
@@ -21,7 +22,8 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
-  const [leest, setLeest] = useState(false);
+  const [link, setLink] = useState("");
+  const [leest, setLeest] = useState("");
   const [melding, setMelding] = useState(null); // { fout, tekst } over het gekozen bestand
 
   async function laad() {
@@ -36,28 +38,36 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
     e.target.value = "";
     if (!f) return;
     setMelding(null);
-    setLeest(true);
+    setLeest("bestand");
     try {
-      let tekst;
-      if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
-        const pdf = await leesPdf(f);
-        if (!pdf.tekst) {
-          setMelding({ fout: true, tekst: "In deze PDF staat geen leesbare tekst. Waarschijnlijk is het een scan. Gebruik het originele document of plak de tekst zelf." });
-          return;
-        }
-        tekst = pdf.tekst;
-        const overgeslagen = pdf.leeg ? ` Let op: op ${pdf.leeg} van de ${pdf.aantal} pagina's is geen tekst gevonden, bijvoorbeeld omdat het een afbeelding is.` : "";
-        setMelding({ fout: false, tekst: `${f.name} is ingelezen. Controleer de tekst, vooral tabellen, en klik op Toevoegen.${overgeslagen}` });
-      } else {
-        tekst = (await f.text()).replace(/\u0000/g, "");
-      }
-      setContent(tekst);
-      setTitle(f.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").slice(0, 200));
+      const { tekst, letOp } = await leesBestand(f);
+      neemOver(f.name.replace(/\.[^.]+$/, "").replace(/_+/g, " "), tekst, f.name, letOp);
     } catch (err) {
-      setMelding({ fout: true, tekst: pdfFout(err) });
+      setMelding({ fout: true, tekst: bestandFout(err) });
     } finally {
-      setLeest(false);
+      setLeest("");
     }
+  }
+  function neemOver(titel, tekst, naam, letOp = "") {
+    setContent(tekst);
+    setTitle(titel.trim().slice(0, 200));
+    setMelding({ fout: false, tekst: `${naam} is ingelezen. Controleer de tekst, vooral tabellen, en klik op Toevoegen. ${letOp}`.trim() });
+  }
+  async function haalGoogle() {
+    setMelding(null);
+    setLeest("google");
+    const { data, error } = await supabase.functions.invoke("google-document", { body: { link: link.trim() } });
+    setLeest("");
+    if (error) {
+      let tekst = error.context?.status === 404 ? "Google-links zijn nog niet aangezet in Supabase (functie google-document)." : "Google-links werken nu niet. Controleer je verbinding en probeer het opnieuw.";
+      try { const b = await error.context.json(); if (b.error) tekst = b.error; } catch (e) { /* geen leesbaar antwoord */ }
+      setMelding({ fout: true, tekst });
+      return;
+    }
+    const tekst = schoon(data.tekst);
+    if (!tekst) { setMelding({ fout: true, tekst: "In dit Google-bestand staat geen tekst." }); return; }
+    neemOver(data.titel, tekst, data.titel || "Het Google-bestand", link.includes("/spreadsheets/") ? "Van een spreadsheet wordt één tabblad ingelezen." : "");
+    setLink("");
   }
   async function bewaar() {
     setBusy(true);
@@ -129,16 +139,21 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
           </div>
         )}
         <label className={`flex items-center justify-center gap-2 border border-dashed border-orange-300 rounded-lg py-3 text-sm font-semibold text-orange-600 focus-within:ring-2 focus-within:ring-orange-500 ${leest || busy ? "opacity-50" : "cursor-pointer"}`}>
-          <Upload size={16} /> {leest ? "Bestand lezen…" : "Kies een PDF of tekstbestand"}
-          <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" disabled={leest || busy} onChange={kiesBestand} className="sr-only" />
+          <Upload size={16} /> {leest ? "Bezig met lezen…" : "Kies een PDF, Word- of tekstbestand"}
+          <input type="file" accept={BESTANDEN} disabled={!!leest || busy} onChange={kiesBestand} className="sr-only" />
         </label>
+        <div className="flex gap-2 mt-2">
+          <input aria-label="Google-link" type="url" inputMode="url" className="flex-1 min-w-0 border border-stone-300 rounded-lg px-3 py-2 text-sm" placeholder="Of plak een Google-link" value={link} onChange={(e) => setLink(e.target.value)} />
+          <button type="button" disabled={!!leest || busy || !link.trim()} onClick={haalGoogle} className="shrink-0 border border-orange-300 text-orange-600 font-semibold text-sm px-3 rounded-lg flex items-center gap-1.5 disabled:opacity-40"><Link size={14} /> Ophalen</button>
+        </div>
+        <div className="text-[11px] text-stone-500 mt-1">Google Documenten, Spreadsheets of Presentaties, gedeeld met "Iedereen met de link".</div>
         {melding && <div role={melding.fout ? "alert" : "status"} className={`text-sm rounded-lg p-3 mt-2 ${melding.fout ? "text-rose-700 bg-rose-50" : "text-slate-700 bg-orange-50"}`}>{melding.tekst}</div>}
         <div className="text-xs text-stone-500 my-2">Of vul het zelf in:</div>
         <input aria-label="Titel" className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Titel" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <textarea aria-label="Tekst" rows={8} className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Plak hier de tekst, bijvoorbeeld uit Word" value={content} onChange={(e) => setContent(e.target.value)} />
+        <textarea aria-label="Tekst" rows={8} className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-2 text-sm" placeholder="Plak hier de tekst" value={content} onChange={(e) => setContent(e.target.value)} />
         {teLang && <div className="text-xs text-rose-700 mb-1">Deze tekst is te lang. Splits hem op in stukken van maximaal 150.000 tekens.</div>}
         {!groep && content.trim() && <div className="text-xs text-stone-600 mb-2">Kies hierboven eerst in welke groep dit document hoort.</div>}
-        <button disabled={busy || leest || teLang || !groep || !title.trim() || !content.trim()} onClick={bewaar} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : groep ? `Toevoegen aan ${GROEPEN.find((g) => g.key === groep).label}` : "Toevoegen"}</button>
+        <button disabled={busy || !!leest || teLang || !groep || !title.trim() || !content.trim()} onClick={bewaar} className="w-full bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : groep ? `Toevoegen aan ${GROEPEN.find((g) => g.key === groep).label}` : "Toevoegen"}</button>
       </div>
     </div>
   );
