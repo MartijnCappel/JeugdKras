@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { FileText, Trash2, ArrowLeft, Upload, Link } from "lucide-react";
+import { FileText, Trash2, ArrowLeft, Upload, Link, X } from "lucide-react";
 import { leesBestand, bestandFout, schoon } from "./bestandTekst";
 
 const MAX_DOC = 150000;
@@ -104,6 +104,7 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
       {docs === null && <div className="text-sm text-stone-500 mb-4">Laden…</div>}
       {docs && zichtbaar.map((g) => {
         const lijst = docs.filter((d) => d.category === g.key);
+        const gekozen = lijst.find((d) => d.id === open?.id);
         return (
           <section key={g.key} aria-label={g.label} className="mb-5">
             <div className="flex items-baseline justify-between">
@@ -111,24 +112,28 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
               <span className="text-xs text-stone-500">{lijst.length} {lijst.length === 1 ? "document" : "documenten"}</span>
             </div>
             <div className="text-xs text-stone-500 mb-2">{g.uitleg}</div>
-            <div className="space-y-2">
-              {lijst.length === 0 && <div className="text-sm text-stone-500 border border-dashed border-stone-300 rounded-xl px-3 py-2.5">Nog geen documenten.</div>}
+            {lijst.length === 0 && <div className="text-sm text-stone-500">Nog geen documenten.</div>}
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1">
               {lijst.map((d) => (
-                <div key={d.id} className="bg-white border border-stone-200 rounded-xl">
-                  <div className="flex items-center">
-                    <button onClick={() => lees(d)} aria-expanded={open?.id === d.id} className="flex-1 min-w-0 flex items-center gap-2 text-left pl-3 py-2.5">
-                      <FileText size={16} className="text-orange-600 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block break-words text-sm font-semibold text-slate-900">{d.title}</span>
-                        <span className="block text-xs text-stone-500">{[d.created_by && userName(d.created_by), new Date(d.created_at).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(" · ")}</span>
-                      </span>
-                    </button>
-                    {(role === "coordinator" || d.created_by === currentUserId) && <button onClick={() => verwijder(d)} aria-label={`${d.title} verwijderen`} className="text-stone-500 p-3"><Trash2 size={16} /></button>}
-                  </div>
-                  {open?.id === d.id && <div className="border-t border-stone-100 px-3 py-2.5 text-sm text-slate-700 whitespace-pre-wrap break-words max-h-96 overflow-y-auto">{open.tekst === null ? "Laden…" : open.tekst}</div>}
-                </div>
+                <button key={d.id} onClick={() => lees(d)} title={d.title} aria-label={d.title} aria-expanded={open?.id === d.id} className={`min-w-0 flex flex-col items-center gap-1 rounded-lg px-1 py-2 ${open?.id === d.id ? "bg-orange-100" : "hover:bg-stone-100"}`}>
+                  <FileText size={26} strokeWidth={1.5} className="text-orange-600 shrink-0" />
+                  <span lang="nl" className="w-full text-center text-[11px] leading-tight text-slate-700 line-clamp-2 break-words hyphens-auto">{d.title}</span>
+                </button>
               ))}
             </div>
+            {gekozen && (
+              <div className="bg-white border border-orange-300 rounded-xl mt-2">
+                <div className="flex items-start">
+                  <div className="flex-1 min-w-0 px-3 py-2.5">
+                    <div className="break-words text-sm font-semibold text-slate-900">{gekozen.title}</div>
+                    <div className="text-xs text-stone-500">{[gekozen.created_by && userName(gekozen.created_by), new Date(gekozen.created_at).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(" · ")}</div>
+                  </div>
+                  {(role === "coordinator" || gekozen.created_by === currentUserId) && <button onClick={() => verwijder(gekozen)} aria-label={`${gekozen.title} verwijderen`} className="text-stone-500 p-3"><Trash2 size={16} /></button>}
+                  <button onClick={() => setOpen(null)} aria-label="Sluiten" className="text-stone-500 p-3"><X size={16} /></button>
+                </div>
+                <div className="border-t border-stone-100 px-3 py-2.5 text-sm text-slate-700 whitespace-pre-wrap break-words max-h-96 overflow-y-auto">{open.tekst === null ? "Laden…" : open.tekst}</div>
+              </div>
+            )}
           </section>
         );
       })}
