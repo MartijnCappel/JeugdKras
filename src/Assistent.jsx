@@ -2,11 +2,12 @@ import React, { useState, useEffect, useRef } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
 import { Sparkles, Send, FileText, Calendar, Plus, Copy, Check, ClipboardList, Pencil, ExternalLink } from "lucide-react";
 import Bronnen from "./Bronnen";
+import { PlanForm } from "./Trainingopzetten";
 
 const VOORBEELDEN = [
   "Wat zegt ons beleid over speeltijd?",
-  "Zet een wedstrijd in de agenda",
-  "Maak een training van 60 minuten voor 14 spelers onder 13, over schieten uit de opbouw",
+  "Maak een trainingsopzet van 60 minuten voor 14 spelers onder 13, over schieten uit de opbouw",
+  "Zet elke dinsdag om 18:00 een training in de agenda",
   "Maak een krachtschema voor de jeugd zonder materiaal",
   "Maak een speelschema voor 8 teams op 2 velden, start 10:00",
 ];
@@ -19,6 +20,9 @@ function toApi(m) {
   });
   (m.schemas || []).forEach((x) => {
     content += `\n\n[Klaargezet schema: ${x.name}, ${x.type}, teams: ${x.teams.join(", ") || "geen"}${x.klaar ? "; door de gebruiker opgeslagen" : ""}]\n${x.description}\n${x.items.map((o) => `- ${o.label}: ${o.hint}`).join("\n")}`;
+  });
+  (m.opzetten || []).forEach((o) => {
+    content += `\n\n[Klaargezette trainingsopzet: ${o.title}${o.klaar ? "; door de gebruiker opgeslagen" : ""}]\nDoel: ${o.goal}\n${o.parts.map((p) => `- ${p.title} (${p.duration} min): ${p.explanation}\n  Coachpunten: ${p.coachPoints}`).join("\n")}`;
   });
   if (m.schema) content += `\n\n[Getoond speelschema, einde ${m.schema.eindtijd}]\n` + schemaTekst(m.schema);
   return { role: m.role, content: content.slice(0, 20000) };
@@ -106,6 +110,58 @@ function AgendaKaart({ alleenEigen, items, resolveTeams, inAgenda, onAdd, onEdit
   );
 }
 
+function opzetTekst(o) {
+  return [o.title, o.goal && `Doel: ${o.goal}`, o.age && `Leeftijd: ${o.age}`, o.space && `Ruimte: ${o.space}`, o.material && `Materiaal: ${o.material}`, "",
+    ...o.parts.flatMap((p, i) => [`${i + 1}. ${p.title} (${p.duration} min)`, p.goal && `Doel: ${p.goal}`, p.explanation, p.coachPoints && `Coachingspunten:\n${p.coachPoints}`, ""]),
+    o.coachPoints && `Algemene coachingspunten:\n${o.coachPoints}`].filter((x) => x !== undefined && x !== false && x !== null).join("\n").trim();
+}
+
+function OpzetKaart({ opzet, magOpslaan, onBewaar, onInplannen, flash }) {
+  const [open, setOpen] = useState(null);
+  const totaal = opzet.parts.reduce((n, p) => n + (Number(p.duration) || 0), 0);
+  async function kopieer() {
+    try { await navigator.clipboard.writeText(opzetTekst(opzet)); flash("Trainingsopzet gekopieerd"); }
+    catch (e) { flash("Kopiëren lukt niet in deze browser"); }
+  }
+  return (
+    <div className="bg-white rounded-xl border border-orange-300 p-3 mt-2">
+      <div className="text-[11px] font-semibold uppercase text-orange-600">Trainingsopzet</div>
+      <div className="font-bold text-sm text-slate-900 break-words">{opzet.title}</div>
+      <div className="text-xs text-stone-600">{[opzet.age, `${totaal} min`, `${opzet.parts.length} onderdelen`, opzet.space].filter(Boolean).join(" · ")}</div>
+      {opzet.goal && <p className="text-sm text-slate-700 mt-2 break-words">{opzet.goal}</p>}
+      {opzet.material && <p className="text-xs text-stone-600 mt-1 break-words"><strong>Materiaal:</strong> {opzet.material}</p>}
+      <div className="mt-2 space-y-1">
+        {opzet.parts.map((p, i) => (
+          <div key={p.id} className="border border-stone-200 rounded-lg">
+            <button onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i} className="w-full flex items-center gap-2 px-2.5 py-2 text-left">
+              <span className="flex-1 min-w-0 text-sm font-semibold text-slate-900 break-words">{i + 1}. {p.title}</span>
+              <span className="text-xs text-stone-500 shrink-0">{p.duration} min</span>
+            </button>
+            {open === i && (
+              <div className="px-2.5 pb-2.5 text-sm text-slate-700 space-y-1.5 break-words">
+                {p.goal && <p><strong>Doel:</strong> {p.goal}</p>}
+                <p className="whitespace-pre-wrap">{p.explanation}</p>
+                {p.coachPoints && <div><strong>Coachingspunten</strong><div className="whitespace-pre-wrap">{p.coachPoints}</div></div>}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {opzet.coachPoints && <div className="text-sm text-slate-700 mt-2 break-words"><strong>Algemene coachingspunten</strong><div className="whitespace-pre-wrap">{opzet.coachPoints}</div></div>}
+      {opzet.klaar ? (
+        <div className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5 mt-3"><Check size={16} /> Bewaard bij Trainingopzetten</div>
+      ) : (
+        <div className="flex gap-2 mt-3">
+          <button onClick={kopieer} className={KNOP_LEEG}><Copy size={16} /> Kopieer</button>
+          {magOpslaan && <button onClick={onBewaar} className={KNOP_VOL}><ClipboardList size={16} /> Controleren en bewaren</button>}
+        </div>
+      )}
+      <button onClick={onInplannen} className="w-full text-xs font-semibold text-orange-600 flex items-center justify-center gap-1 pt-2.5"><Calendar size={14} /> Ook in de agenda zetten</button>
+      {!magOpslaan && <div className="text-[11px] text-stone-500">Alleen trainers en de coördinator kunnen opzetten bewaren. Kopieer hem om hem te delen.</div>}
+    </div>
+  );
+}
+
 function SchemaVoorstel({ schema, typeLabel, aantal, onEdit }) {
   return (
     <div className="bg-white rounded-xl border border-orange-300 p-3 mt-2">
@@ -155,9 +211,10 @@ function SchemaKaart({ schema, flash }) {
 }
 
 // Het gesprek staat in de app zelf (chat/setChat), zodat het blijft staan als je van tabblad wisselt. Het wordt niet opgeslagen.
-export default function Assistent({ role, oudeLink, chat, setChat, flash, currentUserId, userName, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
+export default function Assistent({ role, oudeLink, onSavePlan, chat, setChat, flash, currentUserId, userName, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
   const [text, setText] = useState("");
   const [bronnen, setBronnen] = useState(false);
+  const [opzetForm, setOpzetForm] = useState(null); // { form, mi, k }: trainingsopzet controleren en bewaren
   const end = useRef(null);
   const laatsteVraag = useRef(null);
   const laatsteIndex = chat.messages.map((m) => m.role).lastIndexOf("user");
@@ -178,7 +235,7 @@ export default function Assistent({ role, oudeLink, chat, setChat, flash, curren
     update((c) => ({ ...c, messages: list, busy: true, error: "" }));
     const { data, error: err } = await supabase.functions.invoke("assistent", { body: { messages: list.slice(-20).map(toApi), context: { teams, locaties: locations, rol: role } } });
     if (err) { const msg = await foutTekst(err); update((c) => ({ ...c, busy: false, error: msg })); return; }
-    update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, agenda: data.agenda || (data.training ? [{ teams: [], ...data.training }] : []), schemas: data.schemas || [], schema: data.schema }] }));
+    update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, agenda: data.agenda || (data.training ? [{ teams: [], ...data.training }] : []), schemas: data.schemas || [], opzetten: data.opzetten || [], schema: data.schema }] }));
   }
   // Na opslaan via het formulier: kaart op "klaar" zetten, zodat iets niet dubbel wordt toegevoegd.
   function zetKlaar(mi, soort, i) {
@@ -230,6 +287,11 @@ export default function Assistent({ role, oudeLink, chat, setChat, flash, curren
               {m.role === "user" ? m.text : <Tekst text={m.text} />}
             </div>
             {m.agenda?.length > 0 && <AgendaKaart alleenEigen={alleenEigen} items={m.agenda} resolveTeams={resolveTeams} inAgenda={inAgenda} onAdd={onAddTrainings} onEdit={(k) => onEditTraining(m.agenda[k], () => zetKlaar(i, "agenda", k))} />}
+            {(m.opzetten || []).map((o, k) => (
+              <OpzetKaart key={"o" + k} opzet={o} flash={flash} magOpslaan={!!onSavePlan}
+                onBewaar={() => setOpzetForm({ form: o, mi: i, k })}
+                onInplannen={() => stuur(`Zet de trainingsopzet "${o.title}" in de agenda, met een korte beschrijving.`)} />
+            ))}
             {(m.schemas || []).map((x, k) => (
               <SchemaVoorstel key={k} schema={x} typeLabel={schemaTypes[x.type] || x.type} aantal={resolveTeams(x.teams).playerIds.length} onEdit={() => onEditSchema(x, () => zetKlaar(i, "schemas", k))} />
             ))}
@@ -241,6 +303,10 @@ export default function Assistent({ role, oudeLink, chat, setChat, flash, curren
           <div role="alert" className="text-sm text-rose-700 bg-rose-50 rounded-lg p-3">
             {error} <button onClick={() => vraag(messages)} className="font-semibold underline">Opnieuw proberen</button>
           </div>
+        )}
+        {opzetForm && (
+          <PlanForm initial={{ ...opzetForm.form, klaar: undefined }} onClose={() => setOpzetForm(null)}
+            onSave={async (f) => { const { klaar, ...rest } = f; if (await onSavePlan(rest)) { zetKlaar(opzetForm.mi, "opzetten", opzetForm.k); setOpzetForm(null); } }} />
         )}
         <div ref={end} />
       </div>

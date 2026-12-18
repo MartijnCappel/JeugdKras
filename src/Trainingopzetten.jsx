@@ -41,7 +41,7 @@ function ReadBlock({ label, value }) {
   );
 }
 
-function PlanForm({ initial, onClose, onSave }) {
+export function PlanForm({ initial, onClose, onSave }) {
   const [f, setF] = useState(initial || emptyPlan());
   const upd = (patch) => setF((x) => ({ ...x, ...patch }));
   const updPart = (id, patch) => setF((x) => ({ ...x, parts: x.parts.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
@@ -50,7 +50,7 @@ function PlanForm({ initial, onClose, onSave }) {
     <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl p-4 max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
-          <div className="font-bold text-slate-900">{initial ? "Trainingopzet bewerken" : "Nieuwe trainingopzet"}</div>
+          <div className="font-bold text-slate-900">{initial?.id ? "Trainingopzet bewerken" : "Nieuwe trainingopzet"}</div>
           <button onClick={onClose} aria-label="Sluiten"><X size={18} /></button>
         </div>
         <div className="space-y-2 mb-3">

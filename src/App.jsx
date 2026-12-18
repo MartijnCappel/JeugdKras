@@ -1248,14 +1248,15 @@ export default function KrasApp() {
       if (f.id) setPlans((ps) => ps.map((x) => (x.id === f.id ? { ...x, ...f } : x)));
       else setPlans((ps) => [...ps, { ...f, id: newId("tp"), assignedTo: [currentUser.id], createdBy: currentUser.id, createdAt: new Date().toISOString() }]);
       flash("Trainingopzet opgeslagen");
-      return;
+      return true;
     }
     const { error } = f.id
       ? await supabase.from("training_plans").update(row).eq("id", f.id)
       : await supabase.from("training_plans").insert({ ...row, assigned_to: [currentUser.id], created_by: currentUser.id });
-    if (error) { flash("Opslaan mislukt: " + error.message); return; }
+    if (error) { flash("Opslaan mislukt: " + error.message); return false; }
     flash("Trainingopzet opgeslagen");
     await loadPlans();
+    return true;
   }
   async function deletePlan(id) {
     if (!BACKEND) { setPlans((ps) => ps.filter((x) => x.id !== id)); return; }
@@ -2358,6 +2359,7 @@ export default function KrasApp() {
               inAgenda={(t) => trainings.some((x) => x.date === t.date && x.time === t.time && x.name === t.name)}
               onAddTrainings={(list) => addTrainings(list.map((t) => ({ maxParticipants: null, ...trainingFromDraft(t) })))}
               onEditTraining={(t, done) => { setTrainingDraft({ form: trainingFromDraft(t), done }); setTab("trainingen"); }}
+              onSavePlan={role === "trainer" || role === "coordinator" ? savePlan : null}
               onEditSchema={({ teams: names, klaar, ...form }, done) => { setSchemaDraft({ form: { ...form, playerIds: resolveTeams(names).playerIds }, done }); setTab("schemas"); }}
             />
           )}
