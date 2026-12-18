@@ -35,7 +35,7 @@ Trainingsopzet of agenda
 Trainingsopzet maken
 - Houd rekening met leeftijd, niveau, aantal spelers, duur, ruimte en leerdoel. Ontbreekt iets belangrijks, stel dan één korte vraag; anders kies je iets redelijks en zeg je wat je aannam.
 - Bouw op met warming-up, kern en afsluiting, met minuten per onderdeel die samen precies de duur zijn. Zorg voor veel balcontacten en weinig wachttijd, passend bij de leeftijd.
-- Geef per onderdeel het doel, een uitleg met organisatie en uitvoering, en 2 tot 4 concrete coachingspunten.
+- Geef elk onderdeel, ook warming-up en afsluiting, een doel, uitleg met organisatie en uitvoering, en 2 tot 4 concrete coachingspunten.
 
 Dingen klaarzetten in de app
 - Voorstellen verschijnen als kaart; de gebruiker slaat ze zelf op. Zeg dus nooit dat iets is toegevoegd, maar dat het klaarstaat. Herhaal de kaart niet: vat in één of twee zinnen samen wat je aannam of wat ontbreekt.
@@ -274,6 +274,7 @@ export function leesOpzet(o: Json) {
     const min = Math.round(Number(p?.minuten));
     if (!tekst(p?.titel, 1)) throw new Error(`onderdeel ${i + 1}: titel ontbreekt`);
     if (!(min >= 1 && min <= 180)) throw new Error(`onderdeel ${i + 1}: minuten moet 1 tot 180 zijn`);
+    if (!tekst(p?.coachpunten, 1)) throw new Error(`onderdeel ${i + 1}: coachpunten ontbreken`);
     return { id: "o" + (i + 1), title: tekst(p.titel, 120), duration: String(min), goal: tekst(p.doel, 1000), explanation: tekst(p.uitleg, 4000), coachPoints: tekst(p.coachpunten, 2000) };
   });
   const title = tekst(o?.titel, 120);
