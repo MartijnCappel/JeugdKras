@@ -1,6 +1,6 @@
 // Trainingopzetten: opgeslagen trainingsopzetten (titel, doel, onderdelen, coachingspunten) met feedback.
 import React, { useState } from "react";
-import { Plus, X, ChevronRight, Trash2, Pencil, UserCheck } from "lucide-react";
+import { Plus, X, ChevronRight, Trash2, Pencil, UserCheck, ClipboardList } from "lucide-react";
 
 const SCORE_EMOJI = { 1: "😞", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄" };
 const newPartId = () => "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -184,18 +184,17 @@ export default function Trainingopzetten({ plans, feedback, users, currentUser, 
             ))}
           </div>
           {shown.length === 0 && <div className="text-sm text-stone-400">{mode === "mijn" ? "Geen trainingopzetten aan jou getagd." : "Nog geen trainingopzetten."}</div>}
-          <div className="space-y-2">
+          <div className="grid grid-cols-4 gap-x-2 gap-y-3">
             {shown.map((p) => {
               const fb = feedback.filter((x) => x.planId === p.id);
               const avg = fb.length ? (fb.reduce((n, x) => n + x.score, 0) / fb.length).toFixed(1) : null;
-              const total = p.parts.reduce((n, q) => n + (Number(q.duration) || 0), 0);
               return (
-                <button key={p.id} onClick={() => setOpenId(p.id)} className="w-full text-left bg-white rounded-xl border border-stone-200 p-3">
-                  <div className="font-semibold text-sm text-slate-900">{p.title}</div>
-                  <div className="text-xs text-stone-500 line-clamp-2">{p.goal}</div>
-                  <div className="text-[11px] text-stone-400 mt-0.5">
-                    {[p.age, total ? `${total} min` : "", `${p.parts.length} onderdelen`, avg ? `★ ${avg}` : "", fullName(users, p.createdBy)].filter(Boolean).join(" · ")}
+                <button key={p.id} onClick={() => setOpenId(p.id)} className="flex flex-col items-center text-center min-w-0" title={p.title}>
+                  <div className="relative w-12 h-12 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600">
+                    <ClipboardList size={22} />
+                    {avg && <span className="absolute -top-1 -right-1 bg-white border border-stone-200 rounded-full text-[9px] font-semibold text-stone-600 px-1">★{avg}</span>}
                   </div>
+                  <div className="text-[10px] leading-tight text-slate-700 mt-1 w-full line-clamp-2 break-words">{p.title}</div>
                 </button>
               );
             })}
