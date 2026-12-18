@@ -398,7 +398,6 @@ const TABS = {
     { key: "schemas", label: "Schema's", icon: ClipboardList },
     { key: "trainingen", label: "Trainingen", icon: Calendar },
     { key: "assistent", label: "Assistent", icon: Sparkles },
-    { key: "bronnen", label: "Bronnen", icon: FileText },
     { key: "berichten", label: "Berichten", icon: MessageSquare },
     { key: "meer", label: "Meer", icon: MoreHorizontal },
   ],
