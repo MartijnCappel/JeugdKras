@@ -1714,8 +1714,8 @@ export default function KrasApp() {
       <div className="h-dvh flex items-center justify-center" style={{ background: "#ffffff" }}>
         <div className="flex flex-col items-center gap-5">
           <img src={krasLogo} alt="HV KRAS Volendam" style={{ height: 96 }} />
-          <div className="flex items-center gap-2 font-semibold text-sm" style={{ color: "#EE7103" }}>
-            <span>Alles in 1 app voor jouw</span>
+          <div className="flex items-end gap-2 font-semibold text-sm uppercase" style={{ color: "#EE7103" }}>
+            <span className="leading-none" style={{ paddingBottom: 1 }}>Alles in 1 app voor jouw</span>
             <img src={succesLogo} alt="Succes" style={{ height: 30 }} />
           </div>
         </div>
