@@ -1987,6 +1987,7 @@ export default function KrasApp() {
           {(tab === "trainingen") && role !== "speler" && (
             <div className={detailTrainingId ? "hidden" : ""}>
             <TrainingenScreen
+              isCoordinator={role === "coordinator"}
               trainings={trainings}
               players={shownPlayers}
               users={usersT}
@@ -4750,10 +4751,11 @@ const PROGRESS_FIELD_LABEL = { mood: "Mood", fatigue: "Vermoeidheid", physicalCo
 // Trainingen (staff)
 // ---------------------------------------------------------------------------
 
-function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate, draft, onDraftDone }) {
+function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate, draft, onDraftDone, isCoordinator = false }) {
   const [showCreate, setShowCreate] = useState(!!draft);
   const closeCreate = (saved) => { setShowCreate(false); if (draft) onDraftDone(saved); };
-  const filterMode = "mijn"; // altijd: trainingen waar je zelf bij betrokken bent
+  const [coordAll, setCoordAll] = useState(false); // alleen de coördinator kan kiezen voor alle trainingen
+  const filterMode = isCoordinator && coordAll ? "alle" : "mijn";
   const staffUsers = users.filter((u) => isStaff(u));
   const visibleTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
   const weekDays = [...Array(7)].map((_, i) => {
@@ -4820,7 +4822,12 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
 
       <div className="flex items-center justify-between mb-2">
         <div className="font-bold text-slate-900">
-          Mijn trainingen
+          {isCoordinator ? (
+            <select value={coordAll ? "alle" : "mijn"} onChange={(e) => setCoordAll(e.target.value === "alle")} className="font-bold text-slate-900 bg-transparent border-b border-dashed border-orange-400 pr-1">
+              <option value="mijn">Mijn trainingen</option>
+              <option value="alle">Alle trainingen</option>
+            </select>
+          ) : "Mijn trainingen"}
           <span className="ml-2 align-middle font-normal">
             {[["dag", "Toon dag"], ["week", "Toon week"], ["alles", "Toon alles"]].map(([k, l]) => (
               <button key={k} onClick={() => { setRange(k); if (k !== "dag") setPickedDay(null); }} className={`mr-2 text-[11px] font-semibold ${range === k ? "text-orange-600 underline" : "text-stone-400"}`}>{l}</button>
