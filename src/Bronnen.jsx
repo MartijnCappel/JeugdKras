@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { FileText, Trash2, ArrowLeft, Upload, Link, X, ChevronRight } from "lucide-react";
+import { FileText, Trash2, ArrowLeft, Upload, Link, X, ChevronRight, Pencil } from "lucide-react";
 import { leesBestand, bestandFout, schoon } from "./bestandTekst";
 
 const MAX_DOC = 150000;
@@ -27,6 +27,7 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState("");
   const [leest, setLeest] = useState("");
+  const [bewerk, setBewerk] = useState(null); // { id, title, content, category } tijdens bewerken
   const [melding, setMelding] = useState(null); // { fout, tekst } over het gekozen bestand
 
   async function laad() {
@@ -87,7 +88,23 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
     flash("Document verwijderd"); laad();
   }
 
+  async function bewaarWijziging() {
+    const nieuw = { title: bewerk.title.trim(), content: bewerk.content.trim(), category: bewerk.category };
+    setBusy(true);
+    const { data, error } = await supabase.from("club_documents").update(nieuw).eq("id", bewerk.id).select("id");
+    setBusy(false);
+    if (error) { setFout("Opslaan mislukt: " + error.message); return; }
+    if (!data.length) { setFout("Je kunt alleen documenten bewerken die je zelf hebt toegevoegd. Is SQL 031 al gedraaid in Supabase?"); return; }
+    setFout("");
+    setBewerk(null);
+    setOpen({ id: bewerk.id, tekst: nieuw.content });
+    if (!uit.includes(nieuw.category)) setUit([...uit, nieuw.category]);
+    flash("Document aangepast");
+    laad();
+  }
+
   async function lees(d) {
+    setBewerk(null);
     if (open?.id === d.id) { setOpen(null); return; }
     setOpen({ id: d.id, tekst: null });
     const { data, error } = await supabase.from("club_documents").select("content").eq("id", d.id).single();
@@ -137,10 +154,28 @@ export default function Bronnen({ role, currentUserId, userName, onBack, flash }
                     <div className="break-words text-sm font-semibold text-slate-900">{gekozen.title}</div>
                     <div className="text-xs text-stone-500">{[gekozen.created_by && userName(gekozen.created_by), new Date(gekozen.created_at).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(" · ")}</div>
                   </div>
-                  {(role === "coordinator" || gekozen.created_by === currentUserId) && <button onClick={() => verwijder(gekozen)} aria-label={`${gekozen.title} verwijderen`} className="text-stone-500 p-3"><Trash2 size={16} /></button>}
-                  <button onClick={() => setOpen(null)} aria-label="Sluiten" className="text-stone-500 p-3"><X size={16} /></button>
+                  {(role === "coordinator" || gekozen.created_by === currentUserId) && !bewerk && open.tekst !== null && <button onClick={() => setBewerk({ id: gekozen.id, title: gekozen.title, content: open.tekst, category: gekozen.category })} aria-label={`${gekozen.title} bewerken`} className="text-stone-500 p-3"><Pencil size={16} /></button>}
+                  {(role === "coordinator" || gekozen.created_by === currentUserId) && !bewerk && <button onClick={() => verwijder(gekozen)} aria-label={`${gekozen.title} verwijderen`} className="text-stone-500 p-3"><Trash2 size={16} /></button>}
+                  <button onClick={() => { setOpen(null); setBewerk(null); }} aria-label="Sluiten" className="text-stone-500 p-3"><X size={16} /></button>
                 </div>
-                <div className="border-t border-stone-100 px-3 py-2.5 text-sm text-slate-700 whitespace-pre-wrap break-words max-h-96 overflow-y-auto">{open.tekst === null ? "Laden…" : open.tekst}</div>
+                {bewerk?.id === gekozen.id ? (
+                  <div className="border-t border-stone-100 p-3 space-y-2">
+                    <input aria-label="Titel" maxLength={200} className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm" value={bewerk.title} onChange={(e) => setBewerk({ ...bewerk, title: e.target.value })} />
+                    {GROEPEN.filter((x) => x.rollen.includes(role)).length > 1 && (
+                      <div role="group" aria-label="Onderwerp" className="flex flex-wrap gap-1.5">
+                        {GROEPEN.filter((x) => x.rollen.includes(role)).map((x) => <button key={x.key} type="button" aria-pressed={bewerk.category === x.key} onClick={() => setBewerk({ ...bewerk, category: x.key })} className={`text-xs font-semibold px-3 py-2 rounded-full border ${bewerk.category === x.key ? "bg-orange-600 text-white border-orange-600" : "bg-white text-stone-600 border-stone-300"}`}>{x.label}</button>)}
+                      </div>
+                    )}
+                    <textarea aria-label="Tekst" rows={12} className="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm" value={bewerk.content} onChange={(e) => setBewerk({ ...bewerk, content: e.target.value })} />
+                    {bewerk.content.length > MAX_DOC && <div className="text-xs text-rose-700">Deze tekst is te lang (maximaal 150.000 tekens).</div>}
+                    <div className="flex gap-2">
+                      <button onClick={() => setBewerk(null)} className="flex-1 border border-stone-300 text-slate-700 font-semibold text-sm py-2.5 rounded-lg">Annuleren</button>
+                      <button disabled={busy || !bewerk.title.trim() || !bewerk.content.trim() || bewerk.content.length > MAX_DOC || !GROEPEN.find((x) => x.key === bewerk.category)?.rollen.includes(role)} onClick={bewaarWijziging} className="flex-1 bg-orange-600 text-white font-semibold text-sm py-2.5 rounded-lg disabled:opacity-40">{busy ? "Opslaan…" : "Opslaan"}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="border-t border-stone-100 px-3 py-2.5 text-sm text-slate-700 whitespace-pre-wrap break-words max-h-96 overflow-y-auto">{open.tekst === null ? "Laden…" : open.tekst}</div>
+                )}
               </div>
             )}
             </div>}
