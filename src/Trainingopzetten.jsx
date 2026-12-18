@@ -1,6 +1,6 @@
 // Trainingopzetten: opgeslagen trainingsopzetten (titel, doel, onderdelen, coachingspunten) met feedback.
 import React, { useState } from "react";
-import { Plus, X, ChevronRight, Trash2, Pencil, UserCheck, ClipboardList } from "lucide-react";
+import { Search, Plus, X, ChevronRight, Trash2, Pencil, UserCheck, ClipboardList } from "lucide-react";
 
 const SCORE_EMOJI = { 1: "😞", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄" };
 const newPartId = () => "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -159,11 +159,13 @@ function PlanDetail({ plan, feedback, users, currentUser, isCoordinator, onClose
 
 export default function Trainingopzetten({ plans, feedback, users, currentUser, isCoordinator, onSave, onDelete, onAssign, onFeedback }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
   const [mode, setMode] = useState("mijn"); // mijn = aan mij getagd, alle
   const [openId, setOpenId] = useState(null);
   const [form, setForm] = useState(null); // null | { initial }
   const shown = plans
     .filter((p) => mode === "alle" || (p.assignedTo || []).includes(currentUser.id))
+    .filter((p) => !q.trim() || [p.title, p.goal, p.age].some((v) => String(v || "").toLowerCase().includes(q.trim().toLowerCase())))
     .slice()
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   const current = plans.find((p) => p.id === openId);
@@ -178,12 +180,18 @@ export default function Trainingopzetten({ plans, feedback, users, currentUser, 
       </div>
       {open && (
         <div>
-          <div className="flex bg-stone-100 rounded-full p-1 mb-2">
-            {[["mijn", "Aan mij getagd"], ["alle", "Alle opzetten"]].map(([k, l]) => (
-              <button key={k} onClick={() => setMode(k)} className={`flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors ${mode === k ? "bg-white text-orange-600 shadow-sm" : "text-stone-500"}`}>{l}</button>
-            ))}
+          <div className="flex items-center gap-2 mb-2">
+            <div className="flex bg-stone-100 rounded-full p-0.5 shrink-0">
+              {[["mijn", "Getagd"], ["alle", "Alles"]].map(([k, l]) => (
+                <button key={k} onClick={() => setMode(k)} className={`text-[11px] font-semibold px-2.5 py-1 rounded-full transition-colors ${mode === k ? "bg-white text-orange-600 shadow-sm" : "text-stone-500"}`}>{l}</button>
+              ))}
+            </div>
+            <div className="relative flex-1 min-w-0">
+              <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-stone-400" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Zoek op titel, doel, leeftijd" className="w-full border border-stone-300 rounded-full pl-6 pr-2 py-1 text-[11px] bg-white" />
+            </div>
           </div>
-          {shown.length === 0 && <div className="text-sm text-stone-400">{mode === "mijn" ? "Geen trainingopzetten aan jou getagd." : "Nog geen trainingopzetten."}</div>}
+          {shown.length === 0 && <div className="text-sm text-stone-400">{q.trim() ? "Niets gevonden." : mode === "mijn" ? "Geen trainingopzetten aan jou getagd." : "Nog geen trainingopzetten."}</div>}
           <div className="grid grid-cols-4 gap-x-2 gap-y-3">
             {shown.map((p) => {
               const fb = feedback.filter((x) => x.planId === p.id);
