@@ -4,6 +4,7 @@ import Assistent, { nieuwGesprek } from "./Assistent";
 import Bronnen from "./Bronnen";
 import Trainingopzetten from "./Trainingopzetten";
 import succesLogo from "./assets/succes.png";
+import krasLogo from "./assets/kras-logo.png";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
@@ -1710,11 +1711,10 @@ export default function KrasApp() {
 
   if (BACKEND && !authReady) {
     return (
-      <div className="h-dvh flex items-center justify-center" style={{ background: BRAND_ORANGE }}>
-        <BrandStyle />
-        <div className="flex flex-col items-center gap-4">
-          <div className="bg-white rounded-3xl shadow-xl px-6 py-4"><BrandLogo height={72} /></div>
-          <div className="flex items-center gap-2 text-white font-semibold text-sm">
+      <div className="h-dvh flex items-center justify-center" style={{ background: "#2d2f32" }}>
+        <div className="flex flex-col items-center gap-5">
+          <img src={krasLogo} alt="HV KRAS Volendam" style={{ height: 96 }} />
+          <div className="flex items-center gap-2 font-semibold text-sm" style={{ color: "#EE7103" }}>
             <span>Alles in 1 app voor jouw</span>
             <img src={succesLogo} alt="Succes" style={{ height: 30 }} />
           </div>
