@@ -4823,10 +4823,9 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
       <div className="flex items-center justify-between mb-2">
         <div className="font-bold text-slate-900">
           {isCoordinator ? (
-            <select value={coordAll ? "alle" : "mijn"} onChange={(e) => setCoordAll(e.target.value === "alle")} className="font-bold text-slate-900 bg-transparent border-b border-dashed border-orange-400 pr-1">
-              <option value="mijn">Mijn trainingen</option>
-              <option value="alle">Alle trainingen</option>
-            </select>
+            <button onClick={() => setCoordAll((v) => !v)} className="font-bold text-slate-900 inline-flex items-center gap-1" title="Tik om te wisselen tussen mijn en alle trainingen">
+              {coordAll ? "Alle trainingen" : "Mijn trainingen"} <ArrowLeftRight size={13} className="text-orange-500" />
+            </button>
           ) : "Mijn trainingen"}
           <span className="ml-2 align-middle font-normal">
             {[["dag", "Toon dag"], ["week", "Toon week"], ["alles", "Toon alles"]].map(([k, l]) => (
