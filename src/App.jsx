@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef, Fragment } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
 import Assistent, { nieuwGesprek } from "./Assistent";
 import Bronnen from "./Bronnen";
+import Trainingopzetten from "./Trainingopzetten";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
@@ -629,6 +630,8 @@ export default function KrasApp() {
   const [authReady, setAuthReady] = useState(!BACKEND);
   // Tijdelijke wachtwoorden na een reset, per gebruiker, zichtbaar voor wie mag resetten.
   const [tempPasswords, setTempPasswords] = useState({});
+  const [plans, setPlans] = useState([]);
+  const [planFeedback, setPlanFeedback] = useState([]);
   const [loginEvents, setLoginEvents] = useState([]);
   useEffect(() => {
     if (!BACKEND || tab !== "team" || activeRole !== "coordinator") return;
@@ -1225,7 +1228,56 @@ export default function KrasApp() {
     await loadNextSeason();
     await loadFlowRows();
     await loadStaffTeams();
+    await loadPlans();
     setDataReady(true);
+  }
+
+  // Trainingopzetten (alleen trainers en coördinator)
+  const planFromRow = (r) => ({ id: r.id, title: r.title, goal: r.goal, age: r.age, space: r.space, material: r.material, parts: r.parts || [], coachPoints: r.coach_points || "", assignedTo: r.assigned_to || [], createdBy: r.created_by, createdAt: r.created_at });
+  async function loadPlans() {
+    try {
+      const { data } = await supabase.from("training_plans").select("*");
+      if (data) setPlans(data.map(planFromRow));
+      const { data: fb } = await supabase.from("training_plan_feedback").select("*");
+      if (fb) setPlanFeedback(fb.map((x) => ({ id: x.id, planId: x.plan_id, userId: x.user_id, score: x.score, text: x.text, at: x.created_at })));
+    } catch (e) { /* tabellen nog niet aangemaakt (SQL 027) */ }
+  }
+  async function savePlan(f) {
+    const row = { title: f.title, goal: f.goal || "", age: f.age || "", space: f.space || "", material: f.material || "", parts: f.parts, coach_points: f.coachPoints || "" };
+    if (!BACKEND) {
+      if (f.id) setPlans((ps) => ps.map((x) => (x.id === f.id ? { ...x, ...f } : x)));
+      else setPlans((ps) => [...ps, { ...f, id: newId("tp"), assignedTo: [currentUser.id], createdBy: currentUser.id, createdAt: new Date().toISOString() }]);
+      flash("Trainingopzet opgeslagen");
+      return;
+    }
+    const { error } = f.id
+      ? await supabase.from("training_plans").update(row).eq("id", f.id)
+      : await supabase.from("training_plans").insert({ ...row, assigned_to: [currentUser.id], created_by: currentUser.id });
+    if (error) { flash("Opslaan mislukt: " + error.message); return; }
+    flash("Trainingopzet opgeslagen");
+    await loadPlans();
+  }
+  async function deletePlan(id) {
+    if (!BACKEND) { setPlans((ps) => ps.filter((x) => x.id !== id)); return; }
+    const { error } = await supabase.from("training_plans").delete().eq("id", id);
+    if (error) { flash("Verwijderen mislukt: " + error.message); return; }
+    await loadPlans();
+  }
+  async function assignPlan(id, assign) {
+    if (!BACKEND) {
+      setPlans((ps) => ps.map((x) => (x.id === id ? { ...x, assignedTo: assign ? [...new Set([...(x.assignedTo || []), currentUser.id])] : (x.assignedTo || []).filter((u) => u !== currentUser.id) } : x)));
+      return;
+    }
+    const { error } = await supabase.rpc("assign_training_plan", { p_plan: id, p_assign: assign });
+    if (error) { flash("Toewijzen mislukt: " + error.message); return; }
+    await loadPlans();
+  }
+  async function giveFeedback(planId, score, text) {
+    if (!BACKEND) { setPlanFeedback((fb) => [...fb, { id: newId("fb"), planId, userId: currentUser.id, score, text, at: new Date().toISOString() }]); flash("Feedback opgeslagen"); return; }
+    const { error } = await supabase.from("training_plan_feedback").insert({ plan_id: planId, user_id: currentUser.id, score, text });
+    if (error) { flash("Feedback opslaan mislukt: " + error.message); return; }
+    flash("Feedback opgeslagen");
+    await loadPlans();
   }
 
   async function persistTrainingDiff(oldList, newList) {
@@ -1988,6 +2040,10 @@ export default function KrasApp() {
             <div className={detailTrainingId ? "hidden" : ""}>
             <TrainingenScreen
               isCoordinator={role === "coordinator"}
+              plansSection={(role === "trainer" || role === "coordinator") ? (
+                <Trainingopzetten plans={plans} feedback={planFeedback} users={users} currentUser={currentUser} isCoordinator={role === "coordinator"}
+                  onSave={savePlan} onDelete={deletePlan} onAssign={assignPlan} onFeedback={giveFeedback} />
+              ) : null}
               trainings={trainings}
               players={shownPlayers}
               users={usersT}
@@ -4751,7 +4807,7 @@ const PROGRESS_FIELD_LABEL = { mood: "Mood", fatigue: "Vermoeidheid", physicalCo
 // Trainingen (staff)
 // ---------------------------------------------------------------------------
 
-function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate, draft, onDraftDone, isCoordinator = false }) {
+function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate, draft, onDraftDone, isCoordinator = false, plansSection = null }) {
   const [showCreate, setShowCreate] = useState(!!draft);
   const closeCreate = (saved) => { setShowCreate(false); if (draft) onDraftDone(saved); };
   const [coordAll, setCoordAll] = useState(false); // alleen de coördinator kan kiezen voor alle trainingen
@@ -4787,6 +4843,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
 
   return (
     <div className="p-4">
+      {plansSection}
       <div className="flex items-center justify-between mb-3">
         <button onClick={() => setWeekAnchor((d) => { const nd = new Date(d); nd.setDate(nd.getDate() - 7); return nd; })}>
           <ChevronLeft size={18} />
