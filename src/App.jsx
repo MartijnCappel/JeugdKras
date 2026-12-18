@@ -1716,7 +1716,7 @@ export default function KrasApp() {
           <div className="bg-white rounded-3xl shadow-xl px-6 py-4"><BrandLogo height={72} /></div>
           <div className="flex items-center gap-2 text-white font-semibold text-sm">
             <span>Alles in 1 app voor jouw</span>
-            <span className="bg-white rounded-xl px-2.5 py-1 flex items-center"><img src={succesLogo} alt="Succes" style={{ height: 30 }} /></span>
+            <img src={succesLogo} alt="Succes" style={{ height: 30 }} />
           </div>
         </div>
       </div>
