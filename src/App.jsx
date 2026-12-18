@@ -2376,6 +2376,7 @@ export default function KrasApp() {
               <button
                 key={t.key}
                 onClick={() => {
+                  if (t.key === "trainingen") setWeekAnchor(startOfWeek(new Date()));
                   setTab(t.key);
                   setReturnTo(null);
                   setDetailPlayerId(null);
@@ -4762,9 +4763,11 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
   });
   const weekTrainings = visibleTrainings.filter((t) => weekDays.some((d) => toISODateLocal(d) === t.date));
   const [pickedDay, setPickedDay] = useState(null);
+  const [range, setRange] = useState("week"); // standaard: de week van de kalender
   const selDay = pickedDay && weekDays.some((d) => toISODateLocal(d) === pickedDay) ? pickedDay : null;
+  const weekISOs = weekDays.map((d) => toISODateLocal(d));
   const sorted = visibleTrainings
-    .filter((t) => !selDay || t.date === selDay)
+    .filter((t) => (selDay ? t.date === selDay : range === "alles" || weekISOs.includes(t.date)))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const todayISO = toISODateLocal(new Date());
   const first = weekDays[0];
@@ -4827,11 +4830,16 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
         })}
       </div>
 
+      <div className="flex bg-stone-100 rounded-full p-1 mb-3">
+        {[["week", "Toon week"], ["alles", "Toon alles"]].map(([k, l]) => (
+          <button key={k} onClick={() => { setRange(k); setPickedDay(null); }} className={`flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors ${range === k && !selDay ? "bg-white text-orange-600 shadow-sm" : "text-stone-500"}`}>{l}</button>
+        ))}
+      </div>
       <div className="flex items-center justify-between mb-2">
         <div className="font-bold text-slate-900">
-          {selDay ? new Date(selDay + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" }) : filterMode === "mijn" ? "Mijn trainingen" : "Alle trainingen"}
+          {selDay ? new Date(selDay + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" }) : (filterMode === "mijn" ? "Mijn trainingen" : "Alle trainingen") + (range === "week" ? " deze week" : "")}
           {selDay && (
-            <button onClick={() => setPickedDay(null)} className="ml-2 text-[11px] font-semibold text-orange-600 align-middle">Toon alles</button>
+            <button onClick={() => setPickedDay(null)} className="ml-2 text-[11px] font-semibold text-orange-600 align-middle">{range === "week" ? "Toon week" : "Toon alles"}</button>
           )}
         </div>
         <button onClick={() => setShowCreate(true)} className="text-orange-600 flex items-center gap-1 text-xs font-semibold">
@@ -4841,7 +4849,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
       <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
         {sorted.length === 0 && (
           <div className="text-sm text-stone-400">
-            {selDay ? "Geen trainingen op deze dag." : filterMode === "mijn" ? "Je bent bij geen enkele training ingedeeld." : "Nog geen trainingen gepland."}
+            {selDay ? "Geen trainingen op deze dag." : range === "week" ? "Geen trainingen in deze week." : filterMode === "mijn" ? "Je bent bij geen enkele training ingedeeld." : "Nog geen trainingen gepland."}
           </div>
         )}
         {sorted.map((t) => {
