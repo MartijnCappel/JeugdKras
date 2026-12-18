@@ -1233,7 +1233,7 @@ export default function KrasApp() {
   }
 
   // Trainingopzetten (alleen trainers en coördinator)
-  const planFromRow = (r) => ({ id: r.id, title: r.title, goal: r.goal, age: r.age, space: r.space, material: r.material, parts: r.parts || [], coachPoints: r.coach_points || "", assignedTo: r.assigned_to || [], createdBy: r.created_by, createdAt: r.created_at });
+  const planFromRow = (r) => ({ id: r.id, title: r.title, goal: r.goal, age: r.age, space: r.space, material: r.material, parts: r.parts || [], coachPoints: r.coach_points || "", categories: r.categories || [], assignedTo: r.assigned_to || [], createdBy: r.created_by, createdAt: r.created_at });
   async function loadPlans() {
     try {
       const { data } = await supabase.from("training_plans").select("*");
@@ -1243,7 +1243,7 @@ export default function KrasApp() {
     } catch (e) { /* tabellen nog niet aangemaakt (SQL 027) */ }
   }
   async function savePlan(f) {
-    const row = { title: f.title, goal: f.goal || "", age: f.age || "", space: f.space || "", material: f.material || "", parts: f.parts, coach_points: f.coachPoints || "" };
+    const row = { title: f.title, goal: f.goal || "", age: f.age || "", space: f.space || "", material: f.material || "", parts: f.parts, coach_points: f.coachPoints || "", categories: f.categories || [] };
     if (!BACKEND) {
       if (f.id) setPlans((ps) => ps.map((x) => (x.id === f.id ? { ...x, ...f } : x)));
       else setPlans((ps) => [...ps, { ...f, id: newId("tp"), assignedTo: [currentUser.id], createdBy: currentUser.id, createdAt: new Date().toISOString() }]);

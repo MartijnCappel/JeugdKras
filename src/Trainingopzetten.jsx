@@ -1,11 +1,22 @@
 // Trainingopzetten: opgeslagen trainingsopzetten (titel, doel, onderdelen, coachingspunten) met feedback.
 import React, { useState } from "react";
-import { Search, Plus, X, ChevronRight, Trash2, Pencil, UserCheck, ClipboardList } from "lucide-react";
+import { Search, Plus, X, ChevronRight, Trash2, Pencil, UserCheck, ClipboardList, Hand, Route, Dumbbell, Brain, Shield, Crosshair } from "lucide-react";
 
 const SCORE_EMOJI = { 1: "😞", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄" };
+export const PLAN_CATEGORIES = [
+  { key: "techniek", label: "Techniek", sub: "Balvaardigheid & aanvallende techniek", icon: Hand },
+  { key: "tactiek", label: "Tactiek", sub: "Aanvallend spelinzicht & besluitvorming", icon: Route },
+  { key: "fysiek", label: "Fysiek & Motoriek", sub: "Atletisch vermogen", icon: Dumbbell },
+  { key: "mentaal", label: "Mentaal & Sociaal-Emotioneel", sub: "Karakter & teamgedrag", icon: Brain },
+  { key: "verdediging", label: "Verdediging", sub: "Individueel, team & positietaak", icon: Shield },
+  { key: "positie", label: "Positiespecifiek", sub: "Aanvallende en vakspecifieke kerntaken", icon: Crosshair },
+];
+// Het icoon wordt bepaald door de eerst gekozen categorie
+const planIcon = (cats) => (PLAN_CATEGORIES.find((c) => (cats || []).includes(c.key)) || { icon: ClipboardList }).icon;
+const catLabel = (k) => PLAN_CATEGORIES.find((c) => c.key === k)?.label || k;
 const newPartId = () => "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const emptyPart = () => ({ id: newPartId(), title: "", duration: "", goal: "", explanation: "", coachPoints: "" });
-const emptyPlan = () => ({ title: "", goal: "", age: "", space: "", material: "", parts: [emptyPart()], coachPoints: "" });
+const emptyPlan = () => ({ title: "", goal: "", age: "", space: "", material: "", parts: [emptyPart()], coachPoints: "", categories: [] });
 const fullName = (users, id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "onbekend"; };
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -56,6 +67,21 @@ export function PlanForm({ initial, onClose, onSave }) {
         <div className="space-y-2 mb-3">
           <Field label="Titel"><input className={inputCls} value={f.title} onChange={(e) => upd({ title: e.target.value })} /></Field>
           <Field label="Doel"><textarea rows={2} className={inputCls} value={f.goal} onChange={(e) => upd({ goal: e.target.value })} /></Field>
+          <div>
+            <span className="text-[11px] font-semibold text-stone-500">Categorieën (het icoon volgt de eerste keuze)</span>
+            <div className="space-y-1 mt-1">
+              {PLAN_CATEGORIES.map((c) => {
+                const on = (f.categories || []).includes(c.key);
+                return (
+                  <button type="button" key={c.key} onClick={() => upd({ categories: on ? f.categories.filter((k) => k !== c.key) : [...(f.categories || []), c.key] })}
+                    className={`w-full text-left rounded-lg border px-3 py-1.5 ${on ? "border-orange-500 bg-orange-50" : "border-stone-200 bg-white"}`}>
+                    <div className="text-sm font-semibold text-slate-900">{c.label}</div>
+                    <div className="text-[11px] text-stone-500">{c.sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <Field label="Leeftijd"><input className={inputCls} placeholder="Bijv. 12-14 jaar" value={f.age} onChange={(e) => upd({ age: e.target.value })} /></Field>
           <Field label="Ruimte"><input className={inputCls} placeholder="Bijv. halve zaal" value={f.space} onChange={(e) => upd({ space: e.target.value })} /></Field>
           <Field label="Materiaal"><textarea rows={2} className={inputCls} value={f.material} onChange={(e) => upd({ material: e.target.value })} /></Field>
@@ -109,6 +135,11 @@ function PlanDetail({ plan, feedback, users, currentUser, isCoordinator, onClose
         </div>
         <div className="space-y-2 mb-3">
           <ReadBlock label="Doel" value={plan.goal} />
+          {plan.categories?.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {plan.categories.map((k) => <span key={k} className="text-[11px] font-semibold bg-orange-50 text-orange-700 rounded-full px-2 py-0.5">{catLabel(k)}</span>)}
+            </div>
+          )}
           <ReadBlock label="Leeftijd" value={plan.age} />
           <ReadBlock label="Ruimte" value={plan.space} />
           <ReadBlock label="Materiaal" value={plan.material} />
@@ -165,7 +196,7 @@ export default function Trainingopzetten({ plans, feedback, users, currentUser, 
   const [form, setForm] = useState(null); // null | { initial }
   const shown = plans
     .filter((p) => mode === "alle" || (p.assignedTo || []).includes(currentUser.id))
-    .filter((p) => !q.trim() || [p.title, p.goal, p.age].some((v) => String(v || "").toLowerCase().includes(q.trim().toLowerCase())))
+    .filter((p) => !q.trim() || [p.title, p.goal, p.age, ...(p.categories || []).map(catLabel)].some((v) => String(v || "").toLowerCase().includes(q.trim().toLowerCase())))
     .slice()
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   const current = plans.find((p) => p.id === openId);
@@ -199,7 +230,7 @@ export default function Trainingopzetten({ plans, feedback, users, currentUser, 
               return (
                 <button key={p.id} onClick={() => setOpenId(p.id)} className="flex flex-col items-center text-center min-w-0" title={p.title}>
                   <div className="relative w-12 h-12 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600">
-                    <ClipboardList size={22} />
+                    {React.createElement(planIcon(p.categories), { size: 22 })}
                     {avg && <span className="absolute -top-1 -right-1 bg-white border border-stone-200 rounded-full text-[9px] font-semibold text-stone-600 px-1">★{avg}</span>}
                   </div>
                   <div className="text-[10px] leading-tight text-slate-700 mt-1 w-full line-clamp-2 break-words">{p.title}</div>
