@@ -3,6 +3,7 @@ import { supabase, BACKEND } from "./supabaseClient";
 import Assistent, { nieuwGesprek } from "./Assistent";
 import Bronnen from "./Bronnen";
 import Trainingopzetten from "./Trainingopzetten";
+import succesLogo from "./assets/succes.png";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
@@ -1711,7 +1712,13 @@ export default function KrasApp() {
     return (
       <div className="h-dvh flex items-center justify-center" style={{ background: BRAND_ORANGE }}>
         <BrandStyle />
-        <div className="bg-white rounded-3xl shadow-xl px-6 py-4"><BrandLogo height={72} /></div>
+        <div className="flex flex-col items-center gap-4">
+          <div className="bg-white rounded-3xl shadow-xl px-6 py-4"><BrandLogo height={72} /></div>
+          <div className="flex items-center gap-2 text-white font-semibold text-sm">
+            <span>Alles in 1 app voor jouw</span>
+            <span className="bg-white rounded-xl px-2.5 py-1 flex items-center"><img src={succesLogo} alt="Succes" style={{ height: 30 }} /></span>
+          </div>
+        </div>
       </div>
     );
   }
