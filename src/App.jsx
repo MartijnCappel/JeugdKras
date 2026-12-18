@@ -4753,7 +4753,7 @@ const PROGRESS_FIELD_LABEL = { mood: "Mood", fatigue: "Vermoeidheid", physicalCo
 function TrainingenScreen({ trainings, players, users, currentUser, chatReadCounts, seenTrainingIds, changedTrainingIds = new Set(), weekAnchor, setWeekAnchor, onOpen, onCreate, draft, onDraftDone }) {
   const [showCreate, setShowCreate] = useState(!!draft);
   const closeCreate = (saved) => { setShowCreate(false); if (draft) onDraftDone(saved); };
-  const [filterMode, setFilterMode] = useState("mijn");
+  const filterMode = "mijn"; // altijd: trainingen waar je zelf bij betrokken bent
   const staffUsers = users.filter((u) => isStaff(u));
   const visibleTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
   const weekDays = [...Array(7)].map((_, i) => {
@@ -4764,8 +4764,11 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
   const weekTrainings = visibleTrainings.filter((t) => weekDays.some((d) => toISODateLocal(d) === t.date));
   const [pickedDay, setPickedDay] = useState(null);
   const [range, setRange] = useState("week"); // standaard: de week van de kalender
-  const selDay = pickedDay && weekDays.some((d) => toISODateLocal(d) === pickedDay) ? pickedDay : null;
   const weekISOs = weekDays.map((d) => toISODateLocal(d));
+  const todayISO0 = toISODateLocal(new Date());
+  const pickedInWeek = pickedDay && weekISOs.includes(pickedDay) ? pickedDay : null;
+  // "dag": de aangetikte dag, anders vandaag (of de eerste dag van de getoonde week)
+  const selDay = range === "dag" ? pickedInWeek || (weekISOs.includes(todayISO0) ? todayISO0 : weekISOs[0]) : null;
   const sorted = visibleTrainings
     .filter((t) => (selDay ? t.date === selDay : range === "alles" || weekISOs.includes(t.date)))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -4782,21 +4785,6 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
 
   return (
     <div className="p-4">
-      <div className="flex bg-stone-100 rounded-full p-1 mb-4">
-        <button
-          onClick={() => setFilterMode("mijn")}
-          className={`flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors ${filterMode === "mijn" ? "bg-white text-orange-600 shadow-sm" : "text-stone-500"}`}
-        >
-          Mijn trainingen
-        </button>
-        <button
-          onClick={() => setFilterMode("alle")}
-          className={`flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors ${filterMode === "alle" ? "bg-white text-orange-600 shadow-sm" : "text-stone-500"}`}
-        >
-          Alle trainingen
-        </button>
-      </div>
-
       <div className="flex items-center justify-between mb-3">
         <button onClick={() => setWeekAnchor((d) => { const nd = new Date(d); nd.setDate(nd.getDate() - 7); return nd; })}>
           <ChevronLeft size={18} />
@@ -4819,7 +4807,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
           return (
             <button
               key={iso}
-              onClick={() => setPickedDay(selDay === iso ? null : iso)}
+              onClick={() => { setPickedDay(iso); setRange("dag"); }}
               className={`text-center rounded-lg py-2 border ${isToday ? "bg-orange-100 border-orange-300" : "bg-white border-stone-200"} ${selDay === iso ? "ring-2 ring-orange-500" : ""}`}
             >
               <div className={`text-[10px] ${isToday ? "text-orange-700 font-semibold" : "text-stone-500"}`}>{DAY_NAMES[d.getDay()]}</div>
@@ -4830,17 +4818,14 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
         })}
       </div>
 
-      <div className="flex bg-stone-100 rounded-full p-1 mb-3">
-        {[["week", "Toon week"], ["alles", "Toon alles"]].map(([k, l]) => (
-          <button key={k} onClick={() => { setRange(k); setPickedDay(null); }} className={`flex-1 text-xs font-semibold py-1.5 rounded-full transition-colors ${range === k && !selDay ? "bg-white text-orange-600 shadow-sm" : "text-stone-500"}`}>{l}</button>
-        ))}
-      </div>
       <div className="flex items-center justify-between mb-2">
         <div className="font-bold text-slate-900">
-          {selDay ? new Date(selDay + "T12:00:00").toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" }) : (filterMode === "mijn" ? "Mijn trainingen" : "Alle trainingen") + (range === "week" ? " deze week" : "")}
-          {selDay && (
-            <button onClick={() => setPickedDay(null)} className="ml-2 text-[11px] font-semibold text-orange-600 align-middle">{range === "week" ? "Toon week" : "Toon alles"}</button>
-          )}
+          Mijn trainingen
+          <span className="ml-2 align-middle font-normal">
+            {[["dag", "Toon dag"], ["week", "Toon week"], ["alles", "Toon alles"]].map(([k, l]) => (
+              <button key={k} onClick={() => { setRange(k); if (k !== "dag") setPickedDay(null); }} className={`mr-2 text-[11px] font-semibold ${range === k ? "text-orange-600 underline" : "text-stone-400"}`}>{l}</button>
+            ))}
+          </span>
         </div>
         <button onClick={() => setShowCreate(true)} className="text-orange-600 flex items-center gap-1 text-xs font-semibold">
           <Plus size={14} /> Nieuw
@@ -4849,7 +4834,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
       <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
         {sorted.length === 0 && (
           <div className="text-sm text-stone-400">
-            {selDay ? "Geen trainingen op deze dag." : range === "week" ? "Geen trainingen in deze week." : filterMode === "mijn" ? "Je bent bij geen enkele training ingedeeld." : "Nog geen trainingen gepland."}
+            {range === "dag" ? "Geen trainingen op deze dag." : range === "week" ? "Geen trainingen in deze week." : filterMode === "mijn" ? "Je bent bij geen enkele training ingedeeld." : "Nog geen trainingen gepland."}
           </div>
         )}
         {sorted.map((t) => {
