@@ -11,7 +11,7 @@ import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
-  Brain, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
+  Brain, UserPlus, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
   UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, ExternalLink, FileText } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -973,18 +973,28 @@ export default function KrasApp() {
   }
 
   async function loadConversations(userId) {
-    const { data, error } = await supabase
-      .from("conversations")
-      .select("*, conversation_participants(user_id,read_count), conversation_messages(sender_id,text,created_at)")
-      .order("created_at", { ascending: false });
+    const base = "*, conversation_participants(user_id,read_count%CL%), conversation_messages(sender_id,text,created_at)";
+    let res = await supabase.from("conversations").select(base.replace("%CL%", ",cleared_at")).order("created_at", { ascending: false });
+    if (res.error) res = await supabase.from("conversations").select(base.replace("%CL%", "")).order("created_at", { ascending: false }); // SQL 032 nog niet gedraaid
+    const { data, error } = res;
     if (error) { flash("Berichten laden mislukt: " + error.message); return; }
     const uid = userId || sessionUserRef.current;
-    const list = (data || []).map((c) => ({
-      id: c.id, isGroup: c.is_group || undefined,
-      participantIds: (c.conversation_participants || []).map((p) => p.user_id),
-      messages: (c.conversation_messages || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at))
-        .map((m) => ({ from: m.sender_id, text: m.text, time: formatChatTime(m.created_at), at: m.created_at })),
-    }));
+    const hiddenOf = (c) => {
+      const mine = (c.conversation_participants || []).find((p) => p.user_id === uid);
+      return mine && mine.cleared_at ? mine.cleared_at : null;
+    };
+    const list = (data || []).map((c) => {
+      const clearedAt = hiddenOf(c);
+      const all = (c.conversation_messages || []).slice().sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const visible = clearedAt ? all.filter((m) => m.created_at > clearedAt) : all;
+      return {
+        id: c.id, isGroup: c.is_group || undefined,
+        participantIds: (c.conversation_participants || []).map((p) => p.user_id),
+        hidden: all.length - visible.length,
+        clearedAt: clearedAt || undefined,
+        messages: visible.map((m) => ({ from: m.sender_id, text: m.text, time: formatChatTime(m.created_at), at: m.created_at })),
+      };
+    }).filter((c) => !c.clearedAt || c.messages.length > 0); // voor mij verwijderd en niets nieuws: verborgen
     list.sort((a, b) => {
       const la = a.messages.length ? a.messages[a.messages.length - 1].at : "";
       const lb = b.messages.length ? b.messages[b.messages.length - 1].at : "";
@@ -994,7 +1004,8 @@ export default function KrasApp() {
     setConversationsState(list);
     setSeenConversationCounts(Object.fromEntries((data || []).map((c) => {
       const mine = (c.conversation_participants || []).find((p) => p.user_id === uid);
-      return [c.id, mine ? mine.read_count : 0];
+      const hid = list.find((x) => x.id === c.id)?.hidden || 0;
+      return [c.id, mine ? Math.max(0, mine.read_count - hid) : 0];
     })));
   }
 
@@ -1514,6 +1525,7 @@ export default function KrasApp() {
       .on("postgres_changes", { event: "*", schema: "public", table: "trainings" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "training_players" }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversation_messages" }, refreshChats)
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, refreshChats)
       .on("postgres_changes", { event: "*", schema: "public", table: "conversation_participants" }, refreshChats)
       .on("postgres_changes", { event: "*", schema: "public", table: "progress_alerts" }, refreshChats)
       .subscribe();
@@ -1597,7 +1609,7 @@ export default function KrasApp() {
     setSeenConversationCounts((s) => ({ ...s, [convoId]: c.messages.length }));
     if (BACKEND && currentUser) {
       enqueue(async () => {
-        await supabase.from("conversation_participants").update({ read_count: c.messages.length }).eq("conversation_id", convoId).eq("user_id", currentUser.id);
+        await supabase.from("conversation_participants").update({ read_count: c.messages.length + (c.hidden || 0) }).eq("conversation_id", convoId).eq("user_id", currentUser.id);
       });
     }
   }
@@ -1632,6 +1644,45 @@ export default function KrasApp() {
 
   function markBeheerSeen() {
     setBeheerSeenCount(users.filter((u) => u.status === "in afwachting").length);
+  }
+
+  // Gesprek verwijderen: "me" = alleen voor mij (komt terug bij een nieuw bericht), "all" = voor iedereen
+  async function deleteConversation(convoId, scope) {
+    const c = conversations.find((x) => x.id === convoId);
+    if (!c) return;
+    if (BACKEND) {
+      if (scope === "all") {
+        const { error } = await supabase.from("conversations").delete().eq("id", convoId);
+        if (error) { flash("Verwijderen mislukt: " + error.message); return; }
+      } else {
+        const { error } = await supabase.from("conversation_participants")
+          .update({ cleared_at: new Date().toISOString(), read_count: c.messages.length + (c.hidden || 0) })
+          .eq("conversation_id", convoId).eq("user_id", currentUser.id);
+        if (error) { flash("Verwijderen mislukt (is SQL 032 gedraaid?): " + error.message); return; }
+      }
+    }
+    setActiveConvoId(null);
+    setConversations((cs) => cs.filter((x) => x.id !== convoId));
+    flash(scope === "all" ? "Gesprek voor iedereen verwijderd" : "Gesprek voor jou verwijderd");
+  }
+
+  // Mensen toevoegen: in een gesprek van twee ontstaat een nieuw groepsgesprek, in een groep worden ze toegevoegd
+  async function addPeopleToConversation(convoId, userIds) {
+    const c = conversations.find((x) => x.id === convoId);
+    if (!c || !userIds.length) return;
+    if (!c.isGroup) {
+      const nc = { id: newId("c"), isGroup: true, participantIds: [...new Set([currentUser.id, ...c.participantIds, ...userIds])], messages: [] };
+      setConversations((cs) => [nc, ...cs]);
+      setActiveConvoId(nc.id);
+      flash("Groepsgesprek gestart");
+      return;
+    }
+    if (BACKEND) {
+      const { error } = await supabase.rpc("add_conversation_participants", { p_conv: convoId, p_users: userIds });
+      if (error) { flash("Toevoegen mislukt: " + error.message); return; }
+    }
+    setConversations((cs) => cs.map((x) => (x.id === convoId ? { ...x, participantIds: [...new Set([...x.participantIds, ...userIds])] } : x)));
+    flash("Toegevoegd aan het gesprek");
   }
 
   function conversationHasUnread(convo) {
@@ -1713,7 +1764,7 @@ export default function KrasApp() {
 
   if (BACKEND && !authReady) {
     return (
-      <div className="h-dvh flex items-center justify-center" style={{ background: "#fbd9a6" }}>
+      <div className="h-dvh flex items-center justify-center relative" style={{ background: "#fbd9a6" }}>
         <div className="flex flex-col items-center gap-5">
           <img src={krasLogo} alt="HV KRAS Volendam" style={{ height: 96 }} />
           <div className="flex items-end gap-0 font-extrabold italic text-sm uppercase" style={{ color: "#EE7103" }}>
@@ -1724,8 +1775,8 @@ export default function KrasApp() {
             <span className="leading-none" style={{ paddingBottom: 12 }}>Dat is pas</span>
             <img src={krasRecycling} alt="Kras" style={{ height: 36 }} />
           </div>
-          <div className="text-xs font-semibold mt-2" style={{ color: "#EE7103" }}>Dit is een beta versie: {pkg.version}</div>
         </div>
+        <div className="absolute left-3 bottom-3 text-[10px] font-semibold" style={{ color: "#EE7103" }}>Dit is een beta versie: {pkg.version}</div>
       </div>
     );
   }
@@ -2408,6 +2459,9 @@ export default function KrasApp() {
               convo={conversations.find((c) => c.id === activeConvoId)}
               currentUser={currentUser}
               users={usersT}
+              players={shownPlayers}
+              onDelete={(scope) => deleteConversation(activeConvoId, scope)}
+              onAddPeople={(ids) => addPeopleToConversation(activeConvoId, ids)}
               onBack={() => setActiveConvoId(null)}
               onSend={(text) => {
                 setConversations((cs) =>
@@ -6566,18 +6620,33 @@ function BerichtenScreen({ currentUser, users, players, conversations, conversat
   );
 }
 
-function ChatScreen({ convo, currentUser, users, onBack, onSend }) {
+function ChatScreen({ convo, currentUser, users, players = [], onBack, onSend, onDelete, onAddPeople }) {
   const [text, setText] = useState("");
+  const [modal, setModal] = useState(null); // null | "add" | "delete"
+  const [picked, setPicked] = useState([]);
+  const [q, setQ] = useState("");
+  const nameOf = (id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "?"; };
   const otherIds = convo.participantIds.filter((id) => id !== currentUser.id);
-  const names = otherIds.map((id) => { const u = users.find((x) => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "?"; }).join(", ");
+  const names = otherIds.map(nameOf).join(", ");
+  const candidates = users.filter((u) => u.id !== currentUser.id && u.status === "actief" && !convo.participantIds.includes(u.id) && canMessage(currentUser, u, players));
+  const ql = q.trim().toLowerCase();
+  const shownCandidates = candidates.filter((u) => !ql || `${u.firstName} ${u.lastName} ${roleDisplay(u)}`.toLowerCase().includes(ql));
+  const closeModal = () => { setModal(null); setPicked([]); setQ(""); };
 
   return (
     <div className="flex flex-col h-full">
       <div className="p-4 pb-2">
-        <button onClick={onBack} className="flex items-center gap-1 text-sm text-stone-500 mb-2">
-          <ArrowLeft size={16} /> Terug
-        </button>
-        <div className="font-bold text-slate-900">{names}</div>
+        <div className="flex items-center justify-between mb-2">
+          <button onClick={onBack} className="flex items-center gap-1 text-sm text-stone-500">
+            <ArrowLeft size={16} /> Terug
+          </button>
+          <div className="flex items-center gap-3">
+            <button onClick={() => setModal("add")} aria-label="Mensen toevoegen" title="Mensen toevoegen" className="text-orange-600"><UserPlus size={18} /></button>
+            <button onClick={() => setModal("delete")} aria-label="Gesprek verwijderen" title="Gesprek verwijderen" className="text-rose-600"><Trash2 size={18} /></button>
+          </div>
+        </div>
+        <div className="font-bold text-slate-900">{convo.isGroup ? "Groep: " : ""}{names}</div>
+        {convo.isGroup && <div className="text-[11px] text-stone-400">{convo.participantIds.length} deelnemers</div>}
       </div>
       <div className="flex-1 px-4 space-y-2 overflow-y-auto">
         {convo.messages.map((m, i) => {
@@ -6585,6 +6654,7 @@ function ChatScreen({ convo, currentUser, users, onBack, onSend }) {
           return (
             <div key={i} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-orange-600 text-white" : "bg-white border border-stone-200 text-slate-900"}`}>
+                {convo.isGroup && !mine && <div className="text-[10px] font-semibold text-orange-600 mb-0.5">{nameOf(m.from)}</div>}
                 {m.text}
                 <div className="text-[10px] opacity-60 mt-0.5">{m.time}</div>
               </div>
@@ -6605,6 +6675,57 @@ function ChatScreen({ convo, currentUser, users, onBack, onSend }) {
           <Send size={16} />
         </button>
       </div>
+
+      {modal === "add" && (
+        <div className="fixed inset-0 bg-black/40 flex items-end lg:items-center justify-center z-50" onClick={closeModal}>
+          <div className="bg-white rounded-t-2xl lg:rounded-2xl p-4 w-full max-w-md max-h-[75vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="font-bold text-slate-900 mb-1">{convo.isGroup ? "Mensen toevoegen aan de groep" : "Groepsgesprek starten"}</div>
+            <div className="text-xs text-stone-400 mb-3">
+              {convo.isGroup ? "Nieuwe deelnemers zien ook de eerdere berichten van deze groep." : `Kies één of meer mensen. Er ontstaat een nieuw groepsgesprek met ${names} en de gekozen mensen; dit gesprek blijft bestaan.`}
+            </div>
+            {candidates.length === 0 && <div className="text-sm text-stone-400 py-2">Er is niemand meer om toe te voegen.</div>}
+            {candidates.length > 0 && (
+              <div className="relative mb-2">
+                <Search size={14} className="absolute left-2.5 top-2.5 text-stone-400" />
+                <input className="w-full border border-stone-300 rounded-lg pl-8 pr-3 py-1.5 text-sm bg-white" placeholder="Zoek op naam" value={q} onChange={(e) => setQ(e.target.value)} />
+              </div>
+            )}
+            {shownCandidates.map((u) => {
+              const on = picked.includes(u.id);
+              return (
+                <button key={u.id} onClick={() => setPicked((x) => (on ? x.filter((i) => i !== u.id) : [...x, u.id]))} className={`w-full text-left px-3 py-2 rounded-lg flex items-center justify-between mb-1 ${on ? "bg-orange-50 border border-orange-300" : "hover:bg-stone-100 border border-transparent"}`}>
+                  <span className="text-sm">{u.firstName} {u.lastName}</span>
+                  <span className="text-xs text-stone-400">{on ? "✓ " : ""}{roleDisplay(u)}</span>
+                </button>
+              );
+            })}
+            <div className="flex gap-2 mt-3">
+              <button onClick={closeModal} className="flex-1 border border-stone-300 text-stone-700 font-semibold text-sm py-2 rounded-lg">Annuleren</button>
+              <button disabled={!picked.length} onClick={() => { const ids = picked; closeModal(); onAddPeople(ids); }} className="flex-1 bg-orange-600 disabled:bg-stone-300 text-white font-semibold text-sm py-2 rounded-lg">
+                {convo.isGroup ? "Toevoegen" : "Groep starten"}{picked.length ? ` (${picked.length})` : ""}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal === "delete" && (
+        <div className="fixed inset-0 bg-black/40 flex items-end lg:items-center justify-center z-50" onClick={closeModal}>
+          <div className="bg-white rounded-t-2xl lg:rounded-2xl p-4 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="font-bold text-slate-900 mb-1">Hele gesprek verwijderen</div>
+            <div className="text-xs text-stone-500 mb-3">Kies voor wie je dit gesprek wilt verwijderen.</div>
+            <button onClick={() => { closeModal(); onDelete("me"); }} className="w-full text-left border border-stone-300 rounded-lg px-3 py-2 mb-2">
+              <div className="text-sm font-semibold text-slate-900">Alleen voor mij</div>
+              <div className="text-xs text-stone-500">Anderen houden het gesprek. Krijg je een nieuw bericht, dan verschijnt het weer (zonder de oude berichten).</div>
+            </button>
+            <button onClick={() => { closeModal(); onDelete("all"); }} className="w-full text-left border border-rose-300 bg-rose-50 rounded-lg px-3 py-2 mb-2">
+              <div className="text-sm font-semibold text-rose-700">Voor iedereen</div>
+              <div className="text-xs text-rose-700/80">Het gesprek en alle berichten verdwijnen definitief voor alle deelnemers.</div>
+            </button>
+            <button onClick={closeModal} className="w-full text-sm font-semibold text-stone-600 py-2">Annuleren</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
