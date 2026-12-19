@@ -3,9 +3,9 @@ import { supabase, BACKEND } from "./supabaseClient";
 import Assistent, { nieuwGesprek } from "./Assistent";
 import Bronnen from "./Bronnen";
 import Trainingopzetten from "./Trainingopzetten";
-import succesLogo from "./assets/succes.png";
+import succesLogo from "./assets/succes-oranje.png";
 import krasLogo from "./assets/kras-logo.png";
-import krasRecycling from "./assets/kras-recycling.png";
+import krasRecycling from "./assets/kras-recycling-oranje.png";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
@@ -1715,11 +1715,11 @@ export default function KrasApp() {
       <div className="h-dvh flex items-center justify-center" style={{ background: "#fbd9a6" }}>
         <div className="flex flex-col items-center gap-5">
           <img src={krasLogo} alt="HV KRAS Volendam" style={{ height: 96 }} />
-          <div className="flex items-end gap-0 font-extrabold italic text-sm uppercase" style={{ color: "#003995" }}>
+          <div className="flex items-end gap-0 font-extrabold italic text-sm uppercase" style={{ color: "#EE7103" }}>
             <span className="leading-none" style={{ paddingBottom: 1 }}>Alles in 1 app voor jouw</span>
             <img src={succesLogo} alt="Succes" style={{ height: 30 }} />
           </div>
-          <div className="flex items-end gap-2 font-extrabold italic text-sm uppercase" style={{ color: "#000000" }}>
+          <div className="flex items-end gap-2 font-extrabold italic text-sm uppercase" style={{ color: "#EE7103" }}>
             <span className="leading-none" style={{ paddingBottom: 12 }}>Dat is pas</span>
             <img src={krasRecycling} alt="Kras" style={{ height: 36 }} />
           </div>
