@@ -6,12 +6,12 @@ import { leesBestand, bestandFout, schoon } from "./bestandTekst";
 const MAX_DOC = 150000;
 const BESTANDEN = ".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 
-// Wie wat mag, wordt afgedwongen in de database (supabase/028, 029 en 030). Houd deze lijst daaraan gelijk.
+// Wie wat mag, wordt afgedwongen in de database (supabase/028 tot en met 033). Houd deze lijst daaraan gelijk.
 const GROEPEN = [
   { key: "beleid", label: "Beleid", uitleg: "Beleidsstukken en afspraken van de club.", rollen: ["coordinator"], lezen: ["trainer", "begeleider", "specialist"] },
   { key: "oefenstof", label: "Oefenstof", uitleg: "Oefeningen en trainingen.", rollen: ["coordinator", "trainer", "specialist"], lezen: ["begeleider"] },
   { key: "nhv", label: "NHV", uitleg: "Reglementen en materiaal van het Nederlands Handbal Verbond.", rollen: ["coordinator"], lezen: ["trainer", "begeleider", "specialist"] },
-  { key: "specialisatie", label: "Specialisatie", uitleg: "Bijvoorbeeld kracht, voeding, herstel of sportpsychologie.", rollen: ["coordinator", "specialist"] },
+  { key: "specialisatie", label: "Specialisatie", uitleg: "Bijvoorbeeld kracht, voeding, herstel of sportpsychologie.", rollen: ["coordinator", "specialist"], lezen: ["trainer", "begeleider"] },
 ];
 
 export default function Bronnen({ role, currentUserId, userName, onBack, flash }) {
