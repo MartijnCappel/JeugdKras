@@ -2781,13 +2781,6 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
     .sort((a, b) => a.day - b.day);
   return (
     <div className="p-4 space-y-4">
-      <div className="bg-orange-600 text-white rounded-2xl p-4 relative overflow-hidden">
-        <div className="absolute right-3 top-3 bg-white rounded-xl px-2 py-1.5"><BrandLogo height={26} /></div>
-        <div className="text-orange-100 text-xs uppercase font-semibold relative">Welkom</div>
-        <div className="text-xl font-bold relative">{user.firstName} {user.lastName}</div>
-        <div className="text-orange-100 text-sm relative">{roleDisplay(user, role)}</div>
-      </div>
-
       <div>
         <div className="font-bold text-slate-900 mb-2">Komende trainingen</div>
         <div className="space-y-2">
