@@ -5,6 +5,7 @@ import Bronnen from "./Bronnen";
 import Trainingopzetten from "./Trainingopzetten";
 import succesLogo from "./assets/succes.png";
 import krasLogo from "./assets/kras-logo.png";
+import krasRecycling from "./assets/kras-recycling.png";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
@@ -1717,6 +1718,10 @@ export default function KrasApp() {
           <div className="flex items-end gap-0 font-extrabold italic text-sm uppercase" style={{ color: "#003995" }}>
             <span className="leading-none" style={{ paddingBottom: 1 }}>Alles in 1 app voor jouw</span>
             <img src={succesLogo} alt="Succes" style={{ height: 30 }} />
+          </div>
+          <div className="flex items-end gap-2 font-extrabold italic text-sm uppercase" style={{ color: "#000000" }}>
+            <span className="leading-none" style={{ paddingBottom: 12 }}>Dat is pas</span>
+            <img src={krasRecycling} alt="Kras" style={{ height: 36 }} />
           </div>
         </div>
       </div>
