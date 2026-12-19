@@ -1711,7 +1711,7 @@ export default function KrasApp() {
 
   if (BACKEND && !authReady) {
     return (
-      <div className="h-dvh flex items-center justify-center" style={{ background: "#f8ecbc" }}>
+      <div className="h-dvh flex items-center justify-center" style={{ background: "#fbd9a6" }}>
         <div className="flex flex-col items-center gap-5">
           <img src={krasLogo} alt="HV KRAS Volendam" style={{ height: 96 }} />
           <div className="flex items-end gap-0 font-extrabold italic text-sm uppercase" style={{ color: "#003995" }}>
