@@ -5,6 +5,7 @@ import Bronnen from "./Bronnen";
 import Trainingopzetten from "./Trainingopzetten";
 import succesLogo from "./assets/succes-oranje.png";
 import krasLogo from "./assets/kras-logo.png";
+import pkg from "../package.json";
 import krasRecycling from "./assets/kras-recycling-oranje.png";
 import {
   Home, Users, Calendar, MessageSquare, MoreHorizontal, Shield,
@@ -1723,6 +1724,7 @@ export default function KrasApp() {
             <span className="leading-none" style={{ paddingBottom: 12 }}>Dat is pas</span>
             <img src={krasRecycling} alt="Kras" style={{ height: 36 }} />
           </div>
+          <div className="text-xs font-semibold mt-2" style={{ color: "#EE7103" }}>Dit is een beta versie: {pkg.version}</div>
         </div>
       </div>
     );
