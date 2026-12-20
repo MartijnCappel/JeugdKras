@@ -12,7 +12,7 @@ import {
   ClipboardList, ListChecks, TrendingUp, LogOut, Send, Check, X, Plus,
   ChevronLeft, ChevronRight, Search, User, Dumbbell, Utensils,
   Brain, UserPlus, HeartPulse, Footprints, AlertCircle, ArrowLeft, Trash2,
-  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, ExternalLink, FileText } from "lucide-react";
+  UserCheck, UserX, ChevronRight as ChevronRightIcon, Eye, EyeOff, Layers, Sprout, ArrowLeftRight, ArrowUpDown, ArrowUp, ArrowDown, Sparkles, ExternalLink, FileText, ListFilter } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Mock data
@@ -4875,7 +4875,14 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
   const [coordAll, setCoordAll] = useState(false); // alleen de coördinator kan kiezen voor alle trainingen
   const filterMode = isCoordinator && coordAll ? "alle" : "mijn";
   const staffUsers = users.filter((u) => isStaff(u));
-  const visibleTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
+  // Filter: categorieën aan/uit en "Inschrijven" (trainingen met een maximum aantal plekken); standaard alles aan
+  const [typesOff, setTypesOff] = useState([]);
+  const [signupOn, setSignupOn] = useState(true);
+  const [showFilter, setShowFilter] = useState(false);
+  const filterActive = typesOff.length > 0 || !signupOn;
+  const passesFilter = (t) => !typesOff.includes(t.type) && (signupOn || !t.maxParticipants);
+  const baseTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
+  const visibleTrainings = baseTrainings.filter(passesFilter);
   const weekDays = [...Array(7)].map((_, i) => {
     const d = new Date(weekAnchor);
     d.setDate(d.getDate() + i);
@@ -4890,7 +4897,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
   // "dag": de aangetikte dag, anders vandaag (of de eerste dag van de getoonde week)
   const selDay = range === "dag" ? pickedInWeek || (weekISOs.includes(todayISO0) ? todayISO0 : weekISOs[0]) : null;
   const sorted = visibleTrainings
-    .filter((t) => (selDay ? t.date === selDay : range === "alles" || weekISOs.includes(t.date)))
+    .filter((t) => (selDay ? t.date === selDay : range === "alles" ? t.date >= todayLocalISO() : weekISOs.includes(t.date)))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const todayISO = toISODateLocal(new Date());
   const first = weekDays[0];
@@ -4940,7 +4947,40 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
       </div>
 
       <div className="flex items-center justify-between mb-2">
-        <div className="font-bold text-slate-900">
+        <div className="font-bold text-slate-900 flex items-center flex-wrap">
+          <span className="relative mr-1.5 inline-block">
+            <button onClick={() => setShowFilter((v) => !v)} aria-label="Filter trainingen" title="Filter trainingen"
+              className={`relative w-6 h-6 rounded-md border flex items-center justify-center ${filterActive ? "border-orange-500 bg-orange-50 text-orange-600" : "border-stone-300 bg-white text-stone-500"}`}>
+              <ListFilter size={13} />
+              {filterActive && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-500" />}
+            </button>
+            {showFilter && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={() => setShowFilter(false)} />
+                <div className="absolute left-0 top-7 z-30 w-56 bg-white border border-stone-200 rounded-xl shadow-lg p-2 font-normal">
+                  <div className="flex items-center justify-between px-1 pb-1">
+                    <span className="text-[10px] uppercase font-semibold text-stone-400">Toon trainingen</span>
+                    <button onClick={() => { setTypesOff([]); setSignupOn(true); }} className="text-[11px] font-semibold text-orange-600">Alles</button>
+                  </div>
+                  {TRAINING_TYPE_OPTIONS.map((ty) => {
+                    const on = !typesOff.includes(ty);
+                    return (
+                      <label key={ty} className="flex items-center gap-2 px-1 py-1 text-sm text-slate-800 cursor-pointer">
+                        <input type="checkbox" checked={on} onChange={() => setTypesOff((o) => (on ? [...o, ty] : o.filter((x) => x !== ty)))} className="accent-orange-600" />
+                        {ty}
+                      </label>
+                    );
+                  })}
+                  <div className="border-t border-stone-200 mt-1 pt-1">
+                    <label className="flex items-center gap-2 px-1 py-1 text-sm text-slate-800 cursor-pointer">
+                      <input type="checkbox" checked={signupOn} onChange={() => setSignupOn((v) => !v)} className="accent-orange-600" />
+                      <span>Inschrijven <span className="text-[11px] text-stone-400">(beperkt aantal plekken)</span></span>
+                    </label>
+                  </div>
+                </div>
+              </>
+            )}
+          </span>
           {isCoordinator ? (
             <button onClick={() => setCoordAll((v) => !v)} className="font-bold text-slate-900 inline-flex items-center gap-1" title="Tik om te wisselen tussen mijn en alle trainingen">
               {coordAll ? "Alle trainingen" : "Mijn trainingen"} <ArrowLeftRight size={13} className="text-orange-500" />
