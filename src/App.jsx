@@ -1533,6 +1533,27 @@ export default function KrasApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
 
+  // Komt de app terug uit de achtergrond, haal dan spelers (o.a. geboortedata) en trainingen
+  // opnieuw op, zodat het Home-scherm (jarigen, aandachtspunten) altijd actueel is.
+  useEffect(() => {
+    if (!BACKEND || !currentUserId) return undefined;
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - last < 30 * 1000) return;
+      last = Date.now();
+      loadPlayers();
+      loadTrainings();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUserId]);
+
   async function dbUpdateProfile(id, patch, okMsg) {
     const { error } = await supabase.from("profiles").update(patch).eq("id", id);
     if (error) flash("Opslaan mislukt: " + error.message);
@@ -2812,6 +2833,21 @@ function ScoreEmoji({ scale, v, title, size = "w-8 h-8 text-lg" }) {
 }
 
 function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpenTraining, onSetStaffAttendance, chatReadCounts = {} }) {
+  // Houd "vandaag" actueel, ook als de app lang openstaat of uit de achtergrond terugkomt,
+  // zodat de jarigen van deze week (en de komende trainingen) altijd kloppen.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const onVisible = () => { if (document.visibilityState === "visible") tick(); };
+    const timer = setInterval(tick, 60 * 1000);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", tick);
+    };
+  }, []);
   // Alleen trainingen waar de ingelogde persoon zelf bij is ingedeeld.
   const upcoming = trainings
     .filter((t) => isInvolvedInTraining(t, user.id, players) && !isPastTraining(t))
@@ -2822,7 +2858,7 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
     (p) => (p.coachIds || []).includes(user.id) && (p.mood <= 2 || p.fatigue <= 2 || p.physicalCondition <= 2)
   );
   // Jarigen deze week (maandag t/m zondag): jouw gekoppelde spelers, de coördinator ziet alle spelers
-  const weekStart = startOfWeek(new Date());
+  const weekStart = startOfWeek(now);
   const jarigen = players
     .filter((p) => p.dob && (role === "coordinator" || (p.coachIds || []).includes(user.id)))
     .map((p) => {
@@ -2837,6 +2873,38 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
     .sort((a, b) => a.day - b.day);
   return (
     <div className="p-4 space-y-4">
+      {role !== "speler" && (
+        <div>
+          <div className="font-bold text-slate-900 mb-2">Aandachtspunten spelers</div>
+          {jarigen.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-2 text-sm text-slate-800">
+              🎂 Jarig deze week: {jarigen.map(({ p, day, age }) => `${p.name} (${day.toLocaleDateString("nl-NL", { weekday: "long" })}, ${age} jaar)`).join(", ")}
+            </div>
+          )}
+          <div className="space-y-2">
+            {aandacht.length === 0 && <div className="text-sm text-stone-400">Geen bijzonderheden bij jouw gekoppelde spelers.</div>}
+            {aandacht.map((p) => (
+              <button key={p.id} onClick={() => onOpenPlayer(p.id)} className="w-full bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-between text-left">
+                <div>
+                  <div className="font-semibold text-sm text-slate-900">{p.name}</div>
+                  <div className="text-xs text-stone-500">{p.positions.join(", ")}</div>
+                  {p.physicalCondition <= 2 && (
+                    <div className="text-xs text-rose-700 mt-0.5">
+                      Fit: {p.injury?.fit != null && p.injury.fit !== "" ? `${p.injury.fit}%` : "–"} · RTT: {fmtShort(p.injury?.rtt)} · RTP: {fmtShort(p.injury?.rtp)}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 text-lg">
+                  <ScoreEmoji scale={MOOD_SCALE} v={p.mood} title="Mood" />
+                  <ScoreEmoji scale={FATIGUE_SCALE} v={p.fatigue} title="Vermoeidheid" />
+                  <ScoreEmoji scale={CONDITION_SCALE} v={p.physicalCondition} title="Fysieke toestand" />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div>
         <div className="font-bold text-slate-900 mb-2">Komende trainingen</div>
         <div className="space-y-2">
@@ -2872,38 +2940,6 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
           })}
         </div>
       </div>
-
-      {role !== "speler" && (
-        <div>
-          <div className="font-bold text-slate-900 mb-2">Aandachtspunten spelers</div>
-          {jarigen.length > 0 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-2 text-sm text-slate-800">
-              🎂 Jarig deze week: {jarigen.map(({ p, day, age }) => `${p.name} (${day.toLocaleDateString("nl-NL", { weekday: "long" })}, ${age} jaar)`).join(", ")}
-            </div>
-          )}
-          <div className="space-y-2">
-            {aandacht.length === 0 && <div className="text-sm text-stone-400">Geen bijzonderheden bij jouw gekoppelde spelers.</div>}
-            {aandacht.map((p) => (
-              <button key={p.id} onClick={() => onOpenPlayer(p.id)} className="w-full bg-white rounded-xl p-3 border border-stone-200 flex items-center justify-between text-left">
-                <div>
-                  <div className="font-semibold text-sm text-slate-900">{p.name}</div>
-                  <div className="text-xs text-stone-500">{p.positions.join(", ")}</div>
-                  {p.physicalCondition <= 2 && (
-                    <div className="text-xs text-rose-700 mt-0.5">
-                      Fit: {p.injury?.fit != null && p.injury.fit !== "" ? `${p.injury.fit}%` : "–"} · RTT: {fmtShort(p.injury?.rtt)} · RTP: {fmtShort(p.injury?.rtp)}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 text-lg">
-                  <ScoreEmoji scale={MOOD_SCALE} v={p.mood} title="Mood" />
-                  <ScoreEmoji scale={FATIGUE_SCALE} v={p.fatigue} title="Vermoeidheid" />
-                  <ScoreEmoji scale={CONDITION_SCALE} v={p.physicalCondition} title="Fysieke toestand" />
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
