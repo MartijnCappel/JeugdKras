@@ -2834,7 +2834,7 @@ function ScoreEmoji({ scale, v, title, size = "w-8 h-8 text-lg" }) {
 
 function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpenTraining, onSetStaffAttendance, chatReadCounts = {} }) {
   // Houd "vandaag" actueel, ook als de app lang openstaat of uit de achtergrond terugkomt,
-  // zodat de jarigen van deze week (en de komende trainingen) altijd kloppen.
+  // zodat de jarigen van de komende dagen (en de komende trainingen) altijd kloppen.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const tick = () => setNow(new Date());
@@ -2857,15 +2857,15 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
   const aandacht = players.filter(
     (p) => (p.coachIds || []).includes(user.id) && (p.mood <= 2 || p.fatigue <= 2 || p.physicalCondition <= 2)
   );
-  // Jarigen deze week (maandag t/m zondag): jouw gekoppelde spelers, de coördinator ziet alle spelers
-  const weekStart = startOfWeek(now);
+  // Jarigen komende dagen (vandaag + de 6 dagen erna): jouw gekoppelde spelers, de coördinator ziet alle spelers
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
   const jarigen = players
     .filter((p) => p.dob && (role === "coordinator" || (p.coachIds || []).includes(user.id)))
     .map((p) => {
       const [y, m, d] = String(p.dob).slice(0, 10).split("-").map(Number);
       for (let i = 0; i < 7; i++) {
-        const day = new Date(weekStart); day.setDate(day.getDate() + i);
-        if (day.getMonth() + 1 === m && day.getDate() === d) return { p, day, age: day.getFullYear() - y };
+        const day = new Date(today); day.setDate(day.getDate() + i);
+        if (day.getMonth() + 1 === m && day.getDate() === d) return { p, day, offset: i, age: day.getFullYear() - y };
       }
       return null;
     })
@@ -2878,7 +2878,7 @@ function HomeScreen({ user, role, players, trainings, users, onOpenPlayer, onOpe
           <div className="font-bold text-slate-900 mb-2">Aandachtspunten spelers</div>
           {jarigen.length > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-2 text-sm text-slate-800">
-              🎂 Jarig deze week: {jarigen.map(({ p, day, age }) => `${p.name} (${day.toLocaleDateString("nl-NL", { weekday: "long" })}, ${age} jaar)`).join(", ")}
+              🎂 Jarig komende dagen: {jarigen.map(({ p, day, offset, age }) => `${p.name} (${offset === 0 ? "vandaag" : offset === 1 ? "morgen" : day.toLocaleDateString("nl-NL", { weekday: "long" })}, ${age} jaar)`).join(", ")}
             </div>
           )}
           <div className="space-y-2">
