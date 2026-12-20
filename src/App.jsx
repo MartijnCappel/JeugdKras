@@ -4880,7 +4880,8 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
   const [signupOn, setSignupOn] = useState(true);
   const [showFilter, setShowFilter] = useState(false);
   const filterActive = typesOff.length > 0 || !signupOn;
-  const passesFilter = (t) => !typesOff.includes(t.type) && (signupOn || !t.maxParticipants);
+  // Trainingen met een maximum aantal plekken volgen alleen "Inschrijven" (ook als nog niet aangemeld); de rest volgt de categorie
+  const passesFilter = (t) => (t.maxParticipants ? signupOn : !typesOff.includes(t.type));
   const baseTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
   const visibleTrainings = baseTrainings.filter(passesFilter);
   const weekDays = [...Array(7)].map((_, i) => {
@@ -4974,7 +4975,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
                   <div className="border-t border-stone-200 mt-1 pt-1">
                     <label className="flex items-center gap-2 px-1 py-1 text-sm text-slate-800 cursor-pointer">
                       <input type="checkbox" checked={signupOn} onChange={() => setSignupOn((v) => !v)} className="accent-orange-600" />
-                      <span>Inschrijven <span className="text-[11px] text-stone-400">(beperkt aantal plekken)</span></span>
+                      <span>Inschrijven <span className="text-[11px] text-stone-400">(trainingen met beperkt aantal plekken)</span></span>
                     </label>
                   </div>
                 </div>
