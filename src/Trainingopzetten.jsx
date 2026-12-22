@@ -4,12 +4,12 @@ import { Search, Plus, X, ChevronRight, Trash2, Pencil, UserCheck, ClipboardList
 
 const SCORE_EMOJI = { 1: "😞", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄" };
 export const PLAN_CATEGORIES = [
-  { key: "techniek", label: "Techniek", sub: "Balvaardigheid & aanvallende techniek", icon: Hand },
-  { key: "tactiek", label: "Tactiek", sub: "Aanvallend spelinzicht & besluitvorming", icon: Route },
-  { key: "fysiek", label: "Fysiek & Motoriek", sub: "Atletisch vermogen", icon: Dumbbell },
-  { key: "mentaal", label: "Mentaal & Sociaal-Emotioneel", sub: "Karakter & teamgedrag", icon: Brain },
-  { key: "verdediging", label: "Verdediging", sub: "Individueel, team & positietaak", icon: Shield },
-  { key: "positie", label: "Positiespecifiek", sub: "Aanvallende en vakspecifieke kerntaken", icon: Crosshair },
+  { key: "techniek", label: "Techniek", short: "Techniek", sub: "Balvaardigheid & aanvallende techniek", icon: Hand },
+  { key: "tactiek", label: "Tactiek", short: "Tactiek", sub: "Aanvallend spelinzicht & besluitvorming", icon: Route },
+  { key: "fysiek", label: "Fysiek & Motoriek", short: "Fysiek", sub: "Atletisch vermogen", icon: Dumbbell },
+  { key: "mentaal", label: "Mentaal & Sociaal-Emotioneel", short: "Mentaal", sub: "Karakter & teamgedrag", icon: Brain },
+  { key: "verdediging", label: "Verdediging", short: "Verdedig.", sub: "Individueel, team & positietaak", icon: Shield },
+  { key: "positie", label: "Positiespecifiek", short: "Positie", sub: "Aanvallende en vakspecifieke kerntaken", icon: Crosshair },
 ];
 // Het icoon wordt bepaald door de eerst gekozen categorie
 const planIcon = (cats) => (PLAN_CATEGORIES.find((c) => (cats || []).includes(c.key)) || { icon: ClipboardList }).icon;
@@ -68,18 +68,23 @@ export function PlanForm({ initial, onClose, onSave }) {
           <Field label="Titel"><input className={inputCls} value={f.title} onChange={(e) => upd({ title: e.target.value })} /></Field>
           <Field label="Doel"><textarea rows={2} className={inputCls} value={f.goal} onChange={(e) => upd({ goal: e.target.value })} /></Field>
           <div>
-            <span className="text-[11px] font-semibold text-stone-500">Categorieën (het icoon volgt de eerste keuze)</span>
-            <div className="space-y-1 mt-1">
+            <span className="text-[11px] font-semibold text-stone-500">Categorieën</span>
+            <div className="grid grid-cols-6 gap-1 mt-1">
               {PLAN_CATEGORIES.map((c) => {
                 const on = (f.categories || []).includes(c.key);
+                const Ic = c.icon;
                 return (
-                  <button type="button" key={c.key} onClick={() => upd({ categories: on ? f.categories.filter((k) => k !== c.key) : [...(f.categories || []), c.key] })}
-                    className={`w-full text-left rounded-lg border px-3 py-1.5 ${on ? "border-orange-500 bg-orange-50" : "border-stone-200 bg-white"}`}>
-                    <div className="text-sm font-semibold text-slate-900">{c.label}</div>
-                    <div className="text-[11px] text-stone-500">{c.sub}</div>
+                  <button type="button" key={c.key} title={`${c.label} – ${c.sub}`} aria-label={c.label} aria-pressed={on}
+                    onClick={() => upd({ categories: on ? f.categories.filter((k) => k !== c.key) : [...(f.categories || []), c.key] })}
+                    className={`flex flex-col items-center gap-0.5 rounded-lg border py-1.5 px-0.5 min-w-0 ${on ? "border-orange-500 bg-orange-50 text-orange-600" : "border-stone-200 bg-white text-stone-400"}`}>
+                    <Ic size={18} />
+                    <span className="text-[8.5px] leading-none font-semibold w-full truncate text-center">{c.short || c.label}</span>
                   </button>
                 );
               })}
+            </div>
+            <div className="text-[10.5px] text-stone-400 mt-1 min-h-[14px]">
+              {(f.categories || []).length ? (f.categories || []).map(catLabel).join(", ") : "Tik op een pictogram om een categorie te kiezen. Het eerste bepaalt het icoon."}
             </div>
           </div>
           <Field label="Leeftijd"><input className={inputCls} placeholder="Bijv. 12-14 jaar" value={f.age} onChange={(e) => upd({ age: e.target.value })} /></Field>

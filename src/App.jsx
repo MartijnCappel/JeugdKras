@@ -5129,12 +5129,17 @@ function CreateTrainingModal({ players, staffUsers, defaultDate, initial, onClos
               )}
             </div>
 
-            <button
-              onClick={() => form.name && setStep(2)}
-              className="w-full bg-orange-600 text-white font-bold py-2.5 rounded-lg"
-            >
-              Volgende: voor wie
-            </button>
+            <div className="flex gap-2">
+              <button onClick={onClose} className="flex-1 bg-stone-100 text-stone-600 font-semibold py-2.5 rounded-lg">
+                Annuleren
+              </button>
+              <button
+                onClick={() => form.name && setStep(2)}
+                className="flex-1 bg-orange-600 text-white font-bold py-2.5 rounded-lg"
+              >
+                Volgende: voor wie
+              </button>
+            </div>
           </>
         )}
 
@@ -5349,12 +5354,17 @@ function EditTrainingModal({ training, players, staffUsers, scope, seriesStart, 
         />
         <div className="mb-3" />
 
-        <button
-          onClick={() => form.name && onSave({ name: form.name, type: form.type, location: form.location, date: form.date, time: form.time, duration: form.duration, notes: form.notes, maxParticipants: form.maxParticipants || null, trainerIds: selectedTrainers, playerIds: selected })}
-          className="w-full bg-orange-600 text-white font-bold py-2.5 rounded-lg"
-        >
-          Opslaan
-        </button>
+        <div className="flex gap-2">
+          <button onClick={onClose} className="flex-1 bg-stone-100 text-stone-600 font-semibold py-2.5 rounded-lg">
+            Annuleren
+          </button>
+          <button
+            onClick={() => form.name && onSave({ name: form.name, type: form.type, location: form.location, date: form.date, time: form.time, duration: form.duration, notes: form.notes, maxParticipants: form.maxParticipants || null, trainerIds: selectedTrainers, playerIds: selected })}
+            className="flex-1 bg-orange-600 text-white font-bold py-2.5 rounded-lg"
+          >
+            Opslaan
+          </button>
+        </div>
         {scope === "series" && training.seriesId && (
           <button
             onClick={() => { if (confirm("Alle trainingen in deze serie permanent verwijderen?")) onDeleteSeries(); }}
@@ -6428,12 +6438,17 @@ function SchemaFormModal({ title, submitLabel, players, staff = [], teams = [], 
             <textarea rows={2} className="w-full border border-stone-300 rounded-lg px-3 py-2 mb-3 text-sm" placeholder="Bijv. Beschrijf kort hoe de training ging en wat je opviel" value={form.noteHint} onChange={(e) => setForm({ ...form, noteHint: e.target.value })} />
 
 
-            <button
-              onClick={() => form.name && setStep(2)}
-              className="w-full bg-orange-600 text-white font-bold py-2.5 rounded-lg"
-            >
-              Volgende: voor wie
-            </button>
+            <div className="flex gap-2">
+              <button onClick={onClose} className="flex-1 bg-stone-100 text-stone-600 font-semibold py-2.5 rounded-lg">
+                Annuleren
+              </button>
+              <button
+                onClick={() => form.name && setStep(2)}
+                className="flex-1 bg-orange-600 text-white font-bold py-2.5 rounded-lg"
+              >
+                Volgende: voor wie
+              </button>
+            </div>
           </>
         )}
 
