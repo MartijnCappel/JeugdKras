@@ -4913,11 +4913,11 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
   const staffUsers = users.filter((u) => isStaff(u));
   // Filter: categorieën aan/uit en "Inschrijven" (trainingen met een maximum aantal plekken); standaard alles aan
   const [typesOff, setTypesOff] = useState([]);
-  const [signupOnly, setSignupOnly] = useState(false);
+  const [signupMode, setSignupMode] = useState("alles"); // alles | zonder | met
   const [showFilter, setShowFilter] = useState(false);
-  const filterActive = typesOff.length > 0 || signupOnly;
+  const filterActive = typesOff.length > 0 || signupMode !== "alles";
   // Inschrijven: alleen trainingen met een maximum aantal deelnemers (ongeacht of je al bent aangemeld); daarbinnen gelden de categorieën
-  const passesFilter = (t) => !typesOff.includes(t.type) && (!signupOnly || !!t.maxParticipants);
+  const passesFilter = (t) => !typesOff.includes(t.type) && (signupMode === "alles" || (signupMode === "met" ? !!t.maxParticipants : !t.maxParticipants));
   const baseTrainings = filterMode === "mijn" ? trainings.filter((t) => isInvolvedInTraining(t, currentUser.id, players)) : trainings;
   const visibleTrainings = baseTrainings.filter(passesFilter);
   const weekDays = [...Array(7)].map((_, i) => {
@@ -4997,7 +4997,7 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
                 <div className="absolute left-0 top-7 z-30 w-56 bg-white border border-stone-200 rounded-xl shadow-lg p-2 font-normal">
                   <div className="flex items-center justify-between px-1 pb-1">
                     <span className="text-[10px] uppercase font-semibold text-stone-400">Toon trainingen</span>
-                    <button onClick={() => { setTypesOff([]); setSignupOnly(false); }} className="text-[11px] font-semibold text-orange-600">Alles</button>
+                    <button onClick={() => { setTypesOff([]); setSignupMode("alles"); }} className="text-[11px] font-semibold text-orange-600">Alles</button>
                   </div>
                   {TRAINING_TYPE_OPTIONS.map((ty) => {
                     const on = !typesOff.includes(ty);
@@ -5009,10 +5009,12 @@ function TrainingenScreen({ trainings, players, users, currentUser, chatReadCoun
                     );
                   })}
                   <div className="border-t border-stone-200 mt-1 pt-1">
-                    <label className="flex items-center gap-2 px-1 py-1 text-sm text-slate-800 cursor-pointer">
-                      <input type="checkbox" checked={signupOnly} onChange={() => setSignupOnly((v) => !v)} className="accent-orange-600" />
-                      <span>Inschrijven <span className="text-[11px] text-stone-400">(alleen trainingen met een maximum aantal deelnemers)</span></span>
-                    </label>
+                    <div className="px-1 text-[11px] font-semibold text-stone-500 mb-1">Inschrijven</div>
+                    <div className="flex gap-1 px-1 pb-1">
+                      {[["alles", "Alles"], ["zonder", "Zonder max."], ["met", "Met max."]].map(([k, l]) => (
+                        <button key={k} onClick={() => setSignupMode(k)} className={`flex-1 text-[11px] font-semibold rounded-lg py-1.5 ${signupMode === k ? "bg-orange-600 text-white" : "bg-stone-100 text-stone-600"}`}>{l}</button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </>
