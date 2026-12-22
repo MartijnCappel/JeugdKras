@@ -44,6 +44,7 @@ Dingen klaarzetten in de app
 - Zoek datums op in de kalender hieronder. Gebruik alleen teams en locaties uit de lijsten hieronder. Staat een locatie er niet bij, zoals bij een uitwedstrijd, kies dan Anders en zet de plaats in de uitwerking.
 - Je kiest hele teams; losse spelers kiest de gebruiker via Aanpassen.
 - Een schema heeft 3 tot 8 onderdelen met korte uitleg, die spelers met een score van 1 tot 5 invullen. Geen herstelschema voor een blessure zonder arts of fysiotherapeut.
+- Krachtschema: vraag de leeftijd als die onbekend is. T/m C-jeugd alleen lichaamsgewicht. Vanaf B-jeugd ook gewichten; leg dan in de beschrijving uit hoe je het gewicht bepaalt: techniek eerst, licht beginnen, een gewicht waarmee alle herhalingen goed lukken met 2 à 3 over. Noem dat je bij twijfel overlegt met een fysio of krachttrainer.
 - Wat al in de app staat, kun je niet wijzigen of verwijderen; dat kan bij Trainingen of Schema's.
 
 Toernooien
@@ -64,12 +65,12 @@ Opmaak: korte alinea's, opsommingen met "- " en **vet**. Geen tabellen.`;
 const TOOLS = [
   {
     name: "lees_document",
-    description: "Lees de volledige tekst van een document uit de lijst met oefenstof, specialisatie of NHV.",
+    description: "Lees een document uit de lijst.",
     input_schema: { type: "object", properties: { nummer: { type: "integer" } }, required: ["nummer"] },
   },
   {
     name: "agenda_voorstel",
-    description: "Zet één of meer trainingen, wedstrijden of andere momenten klaar voor de agenda. De gebruiker voegt ze zelf toe.",
+    description: "Zet trainingen, wedstrijden of andere momenten klaar voor de agenda.",
     input_schema: {
       type: "object",
       properties: {
@@ -85,7 +86,7 @@ const TOOLS = [
               tijd: { type: "string", description: "Starttijd HH:MM, alleen als die bekend is" },
               locatie: { type: "string", description: "Een locatie uit de lijst" },
               teams: { type: "array", items: { type: "string" }, description: "Teams uit de lijst die meedoen" },
-              weken: { type: "integer", description: "Aantal weken bij een wekelijkse herhaling, 2 tot 26. Weglaten als het eenmalig is." },
+              weken: { type: "integer", description: "Weken bij wekelijkse herhaling (2-26); weglaten bij eenmalig." },
               max_aanmeldingen: { type: "integer" },
               uitwerking: { type: "string", description: "Korte beschrijving, hooguit drie regels, geen markdown. Spelers kunnen dit lezen." },
             },
@@ -122,7 +123,7 @@ const TOOLS = [
   },
   {
     name: "schema_voorstel",
-    description: "Zet een schema klaar dat spelers zelf invullen, zoals kracht, loop, voeding of een vragenlijst.",
+    description: "Zet een schema klaar dat spelers zelf invullen.",
     input_schema: {
       type: "object",
       properties: {
@@ -142,7 +143,7 @@ const TOOLS = [
   },
   {
     name: "maak_speelschema",
-    description: "Bereken een toernooischema waarin alle teams binnen een poule één keer tegen elkaar spelen, zonder dubbele planning. Finales zitten er niet in.",
+    description: "Bereken een speelschema; per poule speelt elk team één keer tegen elk ander. Zonder finales.",
     input_schema: {
       type: "object",
       properties: {
@@ -215,7 +216,7 @@ export function maakSpeelschema(inp: Json) {
     }
   }
   const eind = start + ronde * duur + (ronde - 1) * wissel;
-  if (eind > 24 * 60) throw new Error("het toernooi loopt door tot na middernacht; gebruik meer velden, kleinere poules of kortere wedstrijden");
+  if (eind > 24 * 60) throw new Error("het toernooi loopt door na middernacht");
   return { wedstrijden, eindtijd: klok(eind) };
 }
 
@@ -339,7 +340,7 @@ export async function handler(req: Request): Promise<Response> {
       return antwoord(gate.status === 401 ? 401 : 503, { error: gate.status === 401 ? "Log opnieuw in." : "De assistent is nog niet ingesteld: draai SQL 027 in Supabase." });
     }
     const mag = await gate.json();
-    if (mag === "limiet") return antwoord(429, { error: "Je hebt het maximum aantal vragen voor vandaag bereikt. Morgen kun je weer verder." });
+    if (mag === "limiet") return antwoord(429, { error: "Je hebt het maximum aantal vragen voor vandaag bereikt." });
     if (mag !== "ok") return antwoord(403, { error: "De assistent is alleen beschikbaar voor de staf." });
 
     const haal = async (vraag: string) => {
@@ -383,7 +384,7 @@ export async function handler(req: Request): Promise<Response> {
       const data: Json = await res.json();
       for (const b of data.content) if (b.type === "text" && b.text.trim()) teksten.push(b.text.trim());
       if (data.stop_reason === "refusal") return klaar("Daar kan ik je niet mee helpen.");
-      if (data.stop_reason === "max_tokens") { teksten.push("_Dit antwoord is afgekapt omdat het te lang werd. Vraag het in kleinere delen._"); break; }
+      if (data.stop_reason === "max_tokens") { teksten.push("_Antwoord afgekapt; vraag het in kleinere delen._"); break; }
       if (data.stop_reason !== "tool_use") break;
 
       messages.push({ role: "assistant", content: data.content });
