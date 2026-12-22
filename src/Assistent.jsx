@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
 import { supabase, BACKEND } from "./supabaseClient";
-import { Sparkles, Send, FileText, Calendar, Plus, Copy, Check, ClipboardList, Pencil, ExternalLink } from "lucide-react";
+import { Sparkles, Send, FileText, Calendar, Plus, Copy, Check, ClipboardList, Pencil, ExternalLink, BookOpen } from "lucide-react";
 import Bronnen from "./Bronnen";
 import { PlanForm } from "./Trainingopzetten";
+
+const BIBLIOTHEEK_URL = "https://muse.ai/s/oefeningenbibliotheek-jeugdhandbal-xvu6xwxcxrqxri4b/RcQR1lFGJWavrjvuJewoRnqdFCaQha2eKlWAH9Fvo1s";
 
 const VOORBEELDEN = [
   "Wat zegt ons beleid over speeltijd?",
@@ -211,7 +213,7 @@ function SchemaKaart({ schema, flash }) {
 }
 
 // Het gesprek staat in de app zelf (chat/setChat), zodat het blijft staan als je van tabblad wisselt. Het wordt niet opgeslagen.
-export default function Assistent({ role, oudeLink, onSavePlan, chat, setChat, flash, currentUserId, userName, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
+export default function Assistent({ role, onSavePlan, chat, setChat, flash, currentUserId, userName, teams, locations, schemaTypes, resolveTeams, inAgenda, onAddTrainings, onEditTraining, onEditSchema }) {
   const [text, setText] = useState("");
   const [bronnen, setBronnen] = useState(false);
   const [opzetForm, setOpzetForm] = useState(null); // { form, mi, k }: trainingsopzet controleren en bewaren
@@ -264,7 +266,10 @@ export default function Assistent({ role, oudeLink, onSavePlan, chat, setChat, f
   return (
     <div className="min-h-full flex flex-col max-w-3xl mx-auto">
       <div className="flex items-center justify-between gap-2 px-4 pt-3">
-        <button onClick={() => setBronnen(true)} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><FileText size={14} /> Bronnen</button>
+        <div className="flex items-center gap-4">
+          <button onClick={() => setBronnen(true)} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><FileText size={14} /> Bronnen</button>
+          <a href={BIBLIOTHEEK_URL} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><BookOpen size={14} /> Oefeningenbibliotheek</a>
+        </div>
         {messages.length > 0 && <button onClick={() => setChat(nieuwGesprek())} className="text-xs font-semibold text-orange-600 flex items-center gap-1 py-2"><Plus size={14} /> Nieuw gesprek</button>}
       </div>
       <div className="flex-1 p-4 space-y-3">
@@ -278,7 +283,6 @@ export default function Assistent({ role, oudeLink, onSavePlan, chat, setChat, f
             <div className="space-y-2">
               {VOORBEELDEN.map((v) => <button key={v} onClick={() => stuur(v)} className="w-full text-left text-sm border border-stone-200 rounded-lg px-3 py-2.5 text-slate-700 hover:bg-stone-50">{v}</button>)}
             </div>
-            {oudeLink && <a href={oudeLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 mt-3 py-1">Vorige assistent (Gemini) openen <ExternalLink size={12} /></a>}
           </div>
         )}
         {messages.map((m, i) => (

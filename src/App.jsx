@@ -2431,7 +2431,6 @@ export default function KrasApp() {
           {tab === "assistent" && isSchemaStaff && (
             <Assistent
               role={role}
-              oudeLink={role === "trainer" || role === "begeleider" ? STAF_ASSISTENT_URL : null}
               currentUserId={currentUser.id}
               userName={bronNaam}
               chat={assistChat}
@@ -4052,9 +4051,6 @@ function GoalsReadOnly({ goals = [] }) {
   );
 }
 
-const STAF_ASSISTENT_URL = "https://notebook.google.com/notebook/acbdfabd-cb62-4096-bba6-59bdcf244176/preview?utm_source=gemini_notebook&utm_medium=referral";
-
-// Staf Assistent: Gemini Notebook van HV KRAS Volendam (opent in een eigen venster; Google staat insluiten niet toe)
 function RagDot({ rag, closed, size = 20 }) {
   const c = RAG_COLOR[rag] || "#a8a29e";
   const style = closed
