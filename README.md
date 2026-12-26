@@ -103,7 +103,7 @@ Zet nooit de `service_role` key of het database-wachtwoord in de code.
 
 Voor Google-links: maak ook een Edge Function met de naam `google-document` met de inhoud van `supabase/functions/google-document/index.ts`. Daar zijn geen secrets voor nodig.
 
-Wijzigt `supabase/functions/assistent/index.ts`, plak de nieuwe inhoud dan opnieuw in de functie in Supabase en klik op Deploy. Pushen naar GitHub werkt alleen de app bij.
+Functies automatisch plaatsen: zet in GitHub onder Settings > Secrets and variables > Actions het geheim `SUPABASE_ACCESS_TOKEN` (een toegangssleutel uit Supabase, Account > Access Tokens). Daarna zet `.github/workflows/supabase-functies.yml` de functies `assistent` en `google-document` bij elke push naar main zelf in Supabase. Zonder dat geheim plak je de inhoud van `supabase/functions/<naam>/index.ts` zelf in de functie en klik je op Deploy.
 
 De assistent kan trainingen, wedstrijden en schema's klaarzetten. Opslaan gebeurt pas als de gebruiker op de knop tikt.
 

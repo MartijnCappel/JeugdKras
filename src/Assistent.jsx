@@ -237,7 +237,7 @@ export default function Assistent({ role, onSavePlan, chat, setChat, flash, curr
     update((c) => ({ ...c, messages: list, busy: true, error: "" }));
     const { data, error: err } = await supabase.functions.invoke("assistent", { body: { messages: list.slice(-20).map(toApi), context: { teams, locaties: locations, rol: role } } });
     if (err) { const msg = await foutTekst(err); update((c) => ({ ...c, busy: false, error: msg })); return; }
-    update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, agenda: data.agenda || (data.training ? [{ teams: [], ...data.training }] : []), schemas: data.schemas || [], opzetten: data.opzetten || [], schema: data.schema }] }));
+    update((c) => ({ ...c, busy: false, messages: [...list, { role: "assistant", text: data.text, agenda: data.agenda || (data.training ? [{ teams: [], ...data.training }] : []), schemas: data.schemas || [], opzetten: data.opzetten || [], schema: data.schema, specialisten: data.specialisten || [] }] }));
   }
   // Na opslaan via het formulier: kaart op "klaar" zetten, zodat iets niet dubbel wordt toegevoegd.
   function zetKlaar(mi, soort, i) {
@@ -288,7 +288,7 @@ export default function Assistent({ role, onSavePlan, chat, setChat, flash, curr
         {messages.map((m, i) => (
           <div key={i} ref={i === laatsteIndex ? laatsteVraag : undefined} className={m.role === "user" ? "flex justify-end" : ""}>
             <div className={`rounded-xl px-3 py-2 text-sm break-words ${m.role === "user" ? "bg-orange-100 text-slate-900 max-w-[85%] whitespace-pre-wrap" : "bg-white border border-stone-200 text-slate-800"}`}>
-              {m.role === "user" ? m.text : <Tekst text={m.text} />}
+              {m.role === "user" ? m.text : <>{m.specialisten?.length > 0 && <div className="text-[11px] font-semibold text-orange-700 mb-1">Overlegd met {m.specialisten.join(", ")}</div>}<Tekst text={m.text} /></>}
             </div>
             {m.agenda?.length > 0 && <AgendaKaart alleenEigen={alleenEigen} items={m.agenda} resolveTeams={resolveTeams} inAgenda={inAgenda} onAdd={onAddTrainings} onEdit={(k) => onEditTraining(m.agenda[k], () => zetKlaar(i, "agenda", k))} />}
             {(m.opzetten || []).map((o, k) => (
