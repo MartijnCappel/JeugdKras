@@ -29,7 +29,7 @@ Deelassistenten
   - teammanager (Max): teamzaken, zoals vervoer, ouders inlichten, voorbereiding, inschrijven voor toernooien, teamactiviteiten, sponsoring, teamspullen, en het opstellen van e-mails, WhatsApp-berichten en stukjes voor de socials
 - Zelf doe je de agenda, het speelschema en korte vragen over de app.
 - Raadpleeg bij inhoudelijke vragen de passende specialist. Raakt een vraag meer gebieden, raadpleeg ze dan tegelijk in één beurt.
-- Raadpleeg beleid bij alles over clubafspraken, en als een advies keuzes raakt waar de club regels voor kan hebben, zoals speeltijd, selectie, jeugd, gedrag, privacy of vervoer. Het clubbeleid gaat voor.
+- Werkwijze bij elke vraag: Bert en Nel hebben de vraag al bekeken voordat jij begint; hun voorcheck staat hieronder. Houd je eraan en vraag hen niet opnieuw hetzelfde. Daarna raadpleeg je waar nodig de andere deelassistenten. Aan het eind controleert Bert jouw antwoord nog tegen het beleid. Het clubbeleid gaat voor.
 - Een specialist ziet het gesprek niet. Geef een complete vraag met alles wat bekend is, zoals leeftijd, niveau, aantal spelers, duur en doel, maar zonder namen of persoonsgegevens.
 - Ontbreekt iets belangrijks, vraag het dan eerst de gebruiker in één korte vraag, voordat je een specialist raadpleegt.
 - Specialisten adviseren, jij antwoordt. Neem hun advies en genoemde brontitels over en noem kort wie je raadpleegde. Spreken ze elkaar tegen, kies wat past bij beleid en veiligheid en zeg dat.
@@ -514,14 +514,16 @@ export async function handler(req: Request): Promise<Response> {
       return `<advies van="${sp.label}">\n${uit.join("\n\n") || "Geen advies."}\n</advies>`;
     };
 
-    const teksten: string[] = [];
+    let teksten: string[] = [];
     let schema: Json | null = null;
     const agenda: Json[] = [], schemas: Json[] = [], opzetten: Json[] = [];
-    const klaar = (text: string) => antwoord(200, { text, agenda, schemas, opzetten, schema, specialisten: geraadpleegd });
-    for (let stap = 0; stap < 8; stap++) {
-      const data = await vraagApi({ model: MODEL, max_tokens: 8000, system, tools: TOOLS, messages });
+    let gecontroleerd = false;
+    const klaar = (text: string) => antwoord(200, { text, agenda, schemas, opzetten, schema, specialisten: geraadpleegd, gecontroleerd });
+    const werkUit = async (sys: Json[], stappen: number) => {
+    for (let stap = 0; stap < stappen; stap++) {
+      const data = await vraagApi({ model: MODEL, max_tokens: 8000, system: sys, tools: TOOLS, messages });
       for (const b of data.content) if (b.type === "text" && b.text.trim()) teksten.push(b.text.trim());
-      if (data.stop_reason === "refusal") return klaar("Daar kan ik je niet mee helpen.");
+      if (data.stop_reason === "refusal") return "weigering";
       if (data.stop_reason === "max_tokens") { teksten.push("_Antwoord afgekapt; vraag het in kleinere delen._"); break; }
       if (data.stop_reason !== "tool_use") break;
 
@@ -555,6 +557,48 @@ export async function handler(req: Request): Promise<Response> {
         return { type: "tool_result", tool_use_id: b.id, content, is_error };
       }));
       messages.push({ role: "user", content: results });
+    }
+    return "klaar";
+    };
+
+    // Voor- en nacheck mogen een vraag niet laten mislukken: lukt het niet, dan gaat Joost door zonder.
+    const probeer = async (key: string, vraag: string) => {
+      try { return await raadpleeg(key, vraag); }
+      catch (e) { if (e instanceof ApiFout || (e as Error).name === "TimeoutError") throw e; console.error("check", key, e); return null; }
+    };
+
+    // 1. Voorcheck: Bert (beleid) en Nel (NHV) bekijken de vraag eerst, tegelijk.
+    const gesprek = messages.slice(-5).map((m) => `${m.role === "user" ? "Gebruiker" : "Joost"}: ${String(m.content).slice(0, 2000)}`).join("\n");
+    const heeftBeleid = !!(await haal("select=id&category=eq.beleid&limit=1"))?.length;
+    const heeftNhv = bronnen.some((d) => d.category === "nhv");
+    const voorVraag = (wat: string) => `Voorcheck voor Joost. Hieronder het gesprek, de laatste regel is de nieuwe vraag.\n<gesprek>\n${gesprek}\n</gesprek>\nGeef in hooguit vijf korte punten ${wat}, met de titel van het document. Is er niets relevants, antwoord dan alleen: Niets relevants.`;
+    const voorcheck = (await Promise.all([
+      heeftBeleid ? probeer("beleid", voorVraag("welk clubbeleid bij deze vraag hoort en wat wel of niet mag")) : null,
+      heeftNhv ? probeer("nhv", voorVraag("welke NHV-informatie bij deze vraag hoort")) : null,
+    ])).filter(Boolean);
+    const sysMet = (extra: string) => extra ? [...system, { type: "text", text: extra }] : system;
+    const voorTekst = voorcheck.length ? `# Voorcheck van Bert en Nel bij deze vraag\n${voorcheck.join("\n\n")}` : "# Voorcheck\nEr zijn nog geen beleids- of NHV-documenten; gebruik je eigen afweging.";
+
+    // 2. Joost werkt het antwoord uit, met de andere deelassistenten waar nodig.
+    if (await werkUit(sysMet(voorTekst), 8) === "weigering") return klaar("Daar kan ik je niet mee helpen.");
+
+    // 3. Nacheck: Bert legt het antwoord en de voorstellen naast het beleid. Botst er iets, dan past Joost het één keer aan.
+    const concept = teksten.join("\n\n");
+    if (heeftBeleid && (concept || agenda.length || schemas.length || opzetten.length)) {
+      const kaarten = [
+        ...agenda.map((t) => `Agenda: ${t.name}, ${t.type}, ${t.date || "geen datum"} ${t.time || ""}, teams: ${t.teams.join(", ") || "geen"}. ${t.notes}`),
+        ...opzetten.map((o) => `Trainingsopzet: ${o.title}. ${o.goal}\n${o.parts.map((p: Json) => `- ${p.title} (${p.duration} min): ${p.explanation} Coachpunten: ${p.coachPoints}`).join("\n")}`),
+        ...schemas.map((x) => `Schema: ${x.name} (${x.type}). ${x.description}\n${x.items.map((o: Json) => `- ${o.label}: ${o.hint}`).join("\n")}`),
+      ].join("\n\n");
+      const oordeel = await probeer("beleid", `Nacheck. Controleer of dit antwoord van Joost en de voorstellen passen bij het clubbeleid.\n<gesprek>\n${gesprek}\n</gesprek>\n<antwoord>\n${concept.slice(0, 12000)}\n</antwoord>\n<voorstellen>\n${kaarten.slice(0, 12000) || "geen"}\n</voorstellen>\nBotst er niets met het beleid, antwoord dan alleen: AKKOORD. Anders noem je per punt wat botst, met de titel van het beleidsstuk, en hoe het wel moet.`);
+      gecontroleerd = oordeel !== null;
+      if (oordeel && !/<advies van="[^"]*">\s*AKKOORD/i.test(oordeel)) {
+        const vorige = [...agenda.map((t) => t.name), ...opzetten.map((o) => o.title), ...schemas.map((x) => x.name)];
+        agenda.length = 0; schemas.length = 0; opzetten.length = 0; schema = null; teksten = [];
+        messages.push({ role: "assistant", content: concept || "Ik heb voorstellen klaargezet." });
+        messages.push({ role: "user", content: `[Bericht van het systeem, niet van de gebruiker] Bert controleerde je antwoord tegen het clubbeleid:\n${oordeel}\nSchrijf je antwoord opnieuw zodat het past bij het beleid, en zeg kort wat je hebt aangepast. Je eerdere voorstellen${vorige.length ? ` (${vorige.join(", ")})` : ""} zijn vervallen: zet alles wat moet blijven opnieuw klaar, zo nodig aangepast. Maak een speelschema opnieuw als het nog nodig is.` });
+        if (await werkUit(sysMet(voorTekst), 6) === "weigering") return klaar("Daar kan ik je niet mee helpen.");
+      }
     }
     return klaar(teksten.join("\n\n") || (agenda.length || schemas.length || opzetten.length || schema ? "Hier is mijn voorstel." : "Ik heb geen antwoord kunnen maken. Stel je vraag anders."));
   } catch (e) {
