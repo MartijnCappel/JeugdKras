@@ -11,6 +11,7 @@ const VOORBEELDEN = [
   "Maak een trainingsopzet van 60 minuten voor 14 spelers onder 13, over schieten uit de opbouw",
   "Zet elke dinsdag om 18:00 een training in de agenda",
   "Maak een krachtschema voor de jeugd zonder materiaal",
+  "Schrijf een WhatsApp-bericht aan de ouders over het vervoer naar het toernooi",
   "Maak een speelschema voor 8 teams op 2 velden, start 10:00",
 ];
 
@@ -277,9 +278,9 @@ export default function Assistent({ role, onSavePlan, chat, setChat, flash, curr
           <div className="bg-white rounded-xl border border-stone-200 p-4">
             <div className="flex items-center gap-3 mb-2">
               <div className="bg-orange-100 text-orange-700 rounded-lg p-2"><Sparkles size={20} /></div>
-              <div className="font-bold text-slate-900">Waar kan ik mee helpen?</div>
+              <div className="font-bold text-slate-900">Hoi, ik ben Joost. Waar kan ik mee helpen?</div>
             </div>
-            <p className="text-sm text-slate-700 mb-3">Ik ben een AI-assistent voor clubbeleid, trainingen en toernooien. Ik kan ook trainingen, wedstrijden en schema's voor je klaarzetten. Ik kan fouten maken, dus controleer alles voordat je het toevoegt.</p>
+            <p className="text-sm text-slate-700 mb-3">Ik ben Joost, de AI-assistent van de staf. Joost mag het weten! Ik overleg waar nodig met Trix (training), Kris (kracht), Vicky (voeding), Mex (mentaal), Bert (beleid), Nel (NHV) en Max (teammanager). Wat ik voorstel, zet ik voor je klaar. Ik kan fouten maken, dus controleer alles voordat je het toevoegt.</p>
             <div className="space-y-2">
               {VOORBEELDEN.map((v) => <button key={v} onClick={() => stuur(v)} className="w-full text-left text-sm border border-stone-200 rounded-lg px-3 py-2.5 text-slate-700 hover:bg-stone-50">{v}</button>)}
             </div>
@@ -302,7 +303,7 @@ export default function Assistent({ role, onSavePlan, chat, setChat, flash, curr
             {m.schema && <SchemaKaart schema={m.schema} flash={flash} />}
           </div>
         ))}
-        {busy && <div role="status" className="text-sm text-stone-500">De assistent denkt na…</div>}
+        {busy && <div role="status" className="text-sm text-stone-500">Joost denkt na…</div>}
         {error && (
           <div role="alert" className="text-sm text-rose-700 bg-rose-50 rounded-lg p-3">
             {error} <button onClick={() => vraag(messages)} className="font-semibold underline">Opnieuw proberen</button>
